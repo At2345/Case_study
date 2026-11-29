@@ -1,6 +1,10 @@
 import React, { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import Login from "./components/Login";
-import Header from "./components/Header";
+import HubHeader from "./components/HubHeader";
+import AgentDrawer from "./components/AgentDrawer";
+import HubProductsPage from "./pages/HubProductsPage";
+import { BUILT } from "./hub/registry";
+import { pathFor, resolve } from "./hub/routes";
 import SummaryCards from "./components/SummaryCards";
 import QualityBanner from "./components/QualityBanner";
 import ExceptionTable from "./components/ExceptionTable";
@@ -33,8 +37,38 @@ export default function App() {
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [committing, setCommitting] = useState(false);
-  const [page, setPage] = useState("workbench");
+  const [products, setProducts] = useState([]);
+  const [route, setRoute] = useState(() => resolve(window.location.pathname));
+  const [agentOpen, setAgentOpen] = useState(false);
   const [scenarioPrompt, setScenarioPrompt] = useState("");
+
+  // navigate("/channels"), navigate("/planning/scenarios") or a legacy tab name such as "scenarios"
+  const navigate = useCallback((target) => {
+    const next = resolve(target, products.map((p) => p.id));
+    if (!next.product) return;
+    const path = pathFor(next.product, next.page);
+    if (path !== window.location.pathname) window.history.pushState({}, "", path);
+    setRoute(next);
+  }, [products]);
+  const setPage = navigate; // older code paths navigate by tab name
+
+  useEffect(() => {
+    if (!user) return;
+    api.hubProducts().then((r) => setProducts(r.products.filter((p) => BUILT.has(p.id))))
+      .catch((e) => setError(e.message));
+  }, [user]);
+
+  useEffect(() => {
+    if (!products.length) return;
+    const ids = products.map((p) => p.id);
+    const current = resolve(window.location.pathname, ids);
+    const path = pathFor(current.product, current.page);
+    if (path !== window.location.pathname) window.history.replaceState({}, "", path);
+    setRoute(current);
+    const onPop = () => setRoute(resolve(window.location.pathname, ids));
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [products]);
   const [operationsRunId, setOperationsRunId] = useState(null);
 
   const logout = useCallback(() => {
@@ -154,35 +188,45 @@ export default function App() {
   const handleNotification = (n) => {
     if (!n) return;
     if (n.run_id) setOperationsRunId(n.run_id);
-    setPage(n.link || "operations");
+    navigate(n.link || "operations"); // legacy link names ("workflows", "cover", ...) resolve to products
   };
 
   if (!user) return <Login onLoggedIn={setUser} />;
+  if (!products.length || !route.product) {
+    return <div className="min-h-screen bg-slate-950 text-slate-400 flex items-center justify-center text-sm">
+      {error || "Loading Trading Hub…"}</div>;
+  }
 
+  const at = `${route.product}/${route.page}`;
+  const isAdmin = user.role === "admin";
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans">
-      <Header summary={summary} user={user} onExport={exportDraft} onCommit={commit} onLogout={logout} committing={committing}
-        page={page} onPage={setPage} onBriefing={briefing} onNotification={handleNotification} />
-      {summary && <QualityBanner warnings={summary.quality_warnings} />}
+      <HubHeader user={user} products={products} product={route.product} page={route.page} onNavigate={navigate}
+        onLogout={logout} onNotification={handleNotification} onAgent={() => setAgentOpen((o) => !o)} agentOpen={agentOpen}
+        summary={summary} planning={{ onExport: exportDraft, onCommit: commit, onBriefing: briefing, committing }} />
+      <AgentDrawer open={agentOpen} role={user.role} onClose={() => setAgentOpen(false)} onError={setError} />
+      {route.product === "planning" && summary && <QualityBanner warnings={summary.quality_warnings} />}
       {notice && <div className="mx-8 mt-4 bg-emerald-950/50 border border-emerald-800 text-emerald-200 rounded-lg px-4 py-3 text-xs">{notice}</div>}
       {error && <div role="alert" className="mx-8 mt-4 bg-rose-950/50 border border-rose-800 text-rose-200 rounded-lg px-4 py-3 text-xs">{error}</div>}
-      {page === "scorecard" && <ScorecardPage role={user.role} />}
-      {page === "supply" && <SupplyRiskPage onNavigateAction={navigateAction} />}
-      {page === "operations" && <OperationsPage role={user.role} onReloaded={onChanged} onNavigateAction={navigateAction} initialRunId={operationsRunId} />}
-      {page === "copilot" && <CopilotPage onNavigateAction={navigateAction} />}
-      {page === "mcp" && user.role === "admin" && <McpPage role={user.role} />}
-      {page === "bi" && <BiPage role={user.role} />}
-      {page === "cover" && <CoverPage role={user.role} />}
-      {page === "channels" && <ChannelsPage role={user.role} />}
-      {page === "integrations" && user.role === "admin" && <IntegrationsPage />}
-      {page === "workflows" && (
+      {at === "audit/fva" && <ScorecardPage role={user.role} />}
+      {at === "planning/supply" && <SupplyRiskPage onNavigateAction={navigateAction} />}
+      {at === "operations/runs" && <OperationsPage role={user.role} onReloaded={onChanged} onNavigateAction={navigateAction} initialRunId={operationsRunId} />}
+      {at === "planning/copilot" && <CopilotPage onNavigateAction={navigateAction} />}
+      {at === "operations/mcp" && isAdmin && <McpPage role={user.role} />}
+      {at === "bi/dashboards" && <BiPage role={user.role} />}
+      {at === "cover/quotes" && <CoverPage role={user.role} />}
+      {at === "channels/connections" && <ChannelsPage role={user.role} />}
+      {at === "admin/integrations" && isAdmin && <IntegrationsPage />}
+      {at === "admin/products" && isAdmin && <HubProductsPage onChanged={() => api.hubProducts()
+        .then((r) => setProducts(r.products.filter((p) => BUILT.has(p.id))))} />}
+      {at === "automate/playbooks" && (
         <Suspense fallback={<div className="px-8 py-6 text-xs text-slate-400">Loading workflow editor…</div>}>
           <WorkflowsPage role={user.role} />
         </Suspense>
       )}
-      {page === "scenarios" && <ScenariosPage user={user} summary={summary} initialPrompt={scenarioPrompt} />}
-      {page === "workbench" && <SummaryCards summary={summary} />}
-      {page === "workbench" && <main className="flex-1 px-8 pb-8 grid grid-cols-1 lg:grid-cols-12 gap-6">
+      {at === "planning/scenarios" && <ScenariosPage user={user} summary={summary} initialPrompt={scenarioPrompt} />}
+      {at === "planning/workbench" && <SummaryCards summary={summary} />}
+      {at === "planning/workbench" && <main className="flex-1 px-8 pb-8 grid grid-cols-1 lg:grid-cols-12 gap-6">
         <ExceptionTable data={queue} filters={filters} onFilters={setFilters} selectedId={selectedId} onSelect={setSelectedId} loading={loading} />
         <section className="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-xl p-5">
           {selectedId !== null && reasonCodes ? (

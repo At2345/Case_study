@@ -422,6 +422,32 @@ def create_app(
     from app.narrative.ollama import OllamaClient
     register_agents(app, {"require": require, "all_roles": ALL_ROLES, "mcp": app.state.playbook_mcp,
                           "llm": OllamaClient.from_env() or llm, "store_dir": store_dir})
+    from app.api.hub import register as register_hub
+    from app.hub.products import BY_ID, HubSettings, product_for_path
+    app.state.hub_settings = HubSettings(store_dir / "hub")
+    register_hub(app, {"require": require, "all_roles": ALL_ROLES, "hub_settings": app.state.hub_settings})
+
+    @app.middleware("http")
+    async def product_switches(request: Request, call_next):
+        """Refuse API calls into a product that is switched off for the caller's tenant."""
+        product = product_for_path(request.url.path)
+        auth = request.headers.get("authorization", "")
+        if product and auth.lower().startswith("bearer ") and not settings.demo_mode:
+            token = auth[7:].strip()
+            caller_tenant = None
+            if is_api_key(token):
+                key = api_keys.authenticate(token)
+                caller_tenant = key["tenant"] if key else None
+            else:
+                try:
+                    caller_tenant = decode_token(secret, token).get("tenant")
+                except TokenError:
+                    caller_tenant = None  # the endpoint's own auth returns 401
+            if caller_tenant and product in app.state.hub_settings.disabled(caller_tenant):
+                from fastapi.responses import JSONResponse
+                return JSONResponse({"detail": f"{BY_ID[product].name} is switched off for your company"},
+                                    status_code=403)
+        return await call_next(request)
     from app.api.cover import register as register_cover
     register_cover(app, {"require": require, "all_roles": ALL_ROLES, "state": state, "decisions": decisions,
                          "store_dir": store_dir, "workflows": app.state.workflows, "notes": notes,

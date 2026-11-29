@@ -432,7 +432,8 @@ export async function openBiPage(page, { role = "planner", overrides = {} } = {}
   const unmatched = await stubApi(page, overrides);
   await seedSession(page, role);
   await page.goto("/");
-  await page.getByTestId("nav-bi").click();
+  await page.getByTestId("launcher-button").click();
+  await page.getByTestId("launcher-bi").click();
   await page.getByTestId("bi-page").waitFor();
   await page.getByTestId("bi-kpis").waitFor();
   if (unmatched.length) {

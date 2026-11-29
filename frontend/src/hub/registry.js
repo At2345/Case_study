@@ -1,0 +1,43 @@
+// Screens per product. The backend decides which products a user may open (/api/v1/hub/products);
+// the launcher shows the intersection with this map. Page ids keep the old nav-<id> test ids where possible.
+import {
+  BarChart3, Bot, Boxes, ClipboardCheck, Cog, Factory, LineChart, PackageCheck, PiggyBank, Plug,
+  RotateCcw, Shield, ShoppingCart, Tag, Truck, Umbrella, Users,
+} from "lucide-react";
+
+export const PRODUCT_UI = {
+  planning: { icon: LineChart, tone: "bg-indigo-600", pages: [
+    { id: "workbench", label: "Workbench" }, { id: "scenarios", label: "Scenarios" },
+    { id: "supply", label: "Supply & Risk" }, { id: "copilot", label: "Co-pilot" }] },
+  bi: { icon: BarChart3, tone: "bg-sky-600", pages: [{ id: "dashboards", label: "Dashboards", nav: "bi" }] },
+  purchasing: { icon: Truck, tone: "bg-teal-600", pages: [
+    { id: "reorder", label: "Reorder suggestions" }, { id: "orders", label: "Purchase orders" },
+    { id: "suppliers", label: "Supplier scorecards" }] },
+  erp: { icon: Factory, tone: "bg-stone-600", pages: [{ id: "items", label: "Items" }, { id: "suppliers", label: "Suppliers" },
+    { id: "receipts", label: "Goods receipts" }] },
+  channels: { icon: Plug, tone: "bg-amber-600", pages: [{ id: "connections", label: "Channels", nav: "channels" }] },
+  orders: { icon: ShoppingCart, tone: "bg-orange-600", pages: [{ id: "inbox", label: "Order inbox" },
+    { id: "routing", label: "Warehouses & routing" }] },
+  pricing: { icon: Tag, tone: "bg-lime-700", pages: [{ id: "rules", label: "Price rules" }, { id: "consistency", label: "Consistency" }] },
+  catalogue: { icon: Boxes, tone: "bg-cyan-700", pages: [{ id: "products", label: "Products" }] },
+  crm: { icon: Users, tone: "bg-pink-600", pages: [{ id: "customers", label: "Customers" }, { id: "service", label: "Service inbox" }] },
+  returns: { icon: RotateCcw, tone: "bg-rose-700", pages: [{ id: "register", label: "Returns" }] },
+  profit: { icon: PiggyBank, tone: "bg-emerald-700", pages: [{ id: "margins", label: "Margins" }] },
+  cover: { icon: Umbrella, tone: "bg-violet-600", pages: [{ id: "quotes", label: "Overstock cover", nav: "cover" }] },
+  automate: { icon: Bot, tone: "bg-fuchsia-700", pages: [{ id: "playbooks", label: "Playbooks", nav: "workflows" }] },
+  audit: { icon: Shield, tone: "bg-slate-600", pages: [{ id: "fva", label: "FVA & audit", nav: "scorecard" }] },
+  operations: { icon: ClipboardCheck, tone: "bg-blue-800", pages: [{ id: "runs", label: "Runs & schedules", nav: "operations" },
+    { id: "mcp", label: "MCP servers", roles: ["admin"] }] },
+  admin: { icon: Cog, tone: "bg-zinc-600", pages: [{ id: "products", label: "Products" },
+    { id: "integrations", label: "API keys & sharing" }] },
+};
+
+// Products whose screens exist in this build (later releases add more without touching the launcher).
+export const BUILT = new Set(["planning", "bi", "channels", "cover", "automate", "audit", "operations", "admin"]);
+
+export const ProductIcon = PackageCheck; // fallback icon
+
+export function visiblePages(productId, role) {
+  const ui = PRODUCT_UI[productId];
+  return ui ? ui.pages.filter((p) => !p.roles || p.roles.includes(role)) : [];
+}
