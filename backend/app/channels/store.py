@@ -50,6 +50,8 @@ class ChannelStore:
         self._lock = threading.RLock()
         with closing(self._connect()) as con:
             con.executescript(_SCHEMA)
+            if "customer" not in {r["name"] for r in con.execute("PRAGMA table_info(orders)")}:
+                con.execute("ALTER TABLE orders ADD COLUMN customer TEXT")  # minimal buyer identity for CRM
 
     def _connect(self) -> sqlite3.Connection:
         con = sqlite3.connect(self.path, timeout=30, isolation_level=None)
@@ -121,22 +123,34 @@ class ChannelStore:
     def upsert_order(self, tenant: str, cid: str, order: Dict[str, Any]) -> str:
         """Insert or update a canonical order. Returns "created", "updated" or "unchanged"."""
         lines = json.dumps(order.get("lines") or [], sort_keys=True)
+        customer = json.dumps(order["customer"], sort_keys=True) if order.get("customer") else None
         with self._lock, closing(self._connect()) as con:
             old = con.execute("SELECT status, updated_at, total, lines FROM orders WHERE tenant = ? AND connection_id = ? "
                               "AND external_id = ?", (tenant, cid, str(order["external_id"]))).fetchone()
             values = (order.get("status"), order.get("created_at"), order.get("updated_at"), order.get("currency"),
-                      order.get("total"), order.get("country"), lines)
+                      order.get("total"), order.get("country"), lines, customer)
             if old is None:
                 con.execute("INSERT INTO orders (tenant, connection_id, external_id, status, created_at, updated_at, "
-                            "currency, total, country, lines, seen_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                            "currency, total, country, lines, customer, seen_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                             (tenant, cid, str(order["external_id"]), *values, now_iso()))
                 return "created"
             if (old["status"], old["updated_at"], old["total"], old["lines"]) == (values[0], values[2], values[4], lines):
                 return "unchanged"
-            con.execute("UPDATE orders SET status=?, created_at=?, updated_at=?, currency=?, total=?, country=?, lines=? "
-                        "WHERE tenant = ? AND connection_id = ? AND external_id = ?",
+            con.execute("UPDATE orders SET status=?, created_at=?, updated_at=?, currency=?, total=?, country=?, lines=?, "
+                        "customer=COALESCE(?, customer) WHERE tenant = ? AND connection_id = ? AND external_id = ?",
                         (*values, tenant, cid, str(order["external_id"])))
             return "updated"
+
+    def erase_customer(self, tenant: str, matches) -> int:
+        """GDPR erasure: drop the buyer identity from every order whose customer matches."""
+        with self._lock, closing(self._connect()) as con:
+            rows = con.execute("SELECT connection_id, external_id, customer FROM orders WHERE tenant = ? AND customer IS NOT NULL",
+                               (tenant,)).fetchall()
+            hit = [(r["connection_id"], r["external_id"]) for r in rows if matches(json.loads(r["customer"]), r["connection_id"])]
+            for cid, ext in hit:
+                con.execute("UPDATE orders SET customer = NULL WHERE tenant = ? AND connection_id = ? AND external_id = ?",
+                            (tenant, cid, ext))
+        return len(hit)
 
     def orders(self, tenant: str, cid: Optional[str] = None, limit: int = 100) -> List[Dict[str, Any]]:
         sql, args = "SELECT * FROM orders WHERE tenant = ?", [tenant]
@@ -144,7 +158,20 @@ class ChannelStore:
             sql, args = sql + " AND connection_id = ?", args + [cid]
         with closing(self._connect()) as con:
             rows = con.execute(sql + " ORDER BY COALESCE(updated_at, created_at) DESC LIMIT ?", args + [limit]).fetchall()
-        return [{**dict(r), "lines": json.loads(r["lines"] or "[]")} for r in rows]
+        return [{**dict(r), "lines": json.loads(r["lines"] or "[]"),
+                 "customer": json.loads(r["customer"]) if r["customer"] else None} for r in rows]
+
+    def orders_between(self, tenant: str, since: Optional[str] = None, until: Optional[str] = None) -> List[Dict[str, Any]]:
+        """All orders (any connection) with created_at in [since, until); ISO strings compare lexically."""
+        sql, args = "SELECT * FROM orders WHERE tenant = ?", [tenant]
+        if since:
+            sql, args = sql + " AND COALESCE(created_at, seen_at) >= ?", args + [since]
+        if until:
+            sql, args = sql + " AND COALESCE(created_at, seen_at) < ?", args + [until]
+        with closing(self._connect()) as con:
+            rows = con.execute(sql + " ORDER BY COALESCE(created_at, seen_at)", args).fetchall()
+        return [{**dict(r), "lines": json.loads(r["lines"] or "[]"),
+                 "customer": json.loads(r["customer"]) if r["customer"] else None} for r in rows]
 
     # ------------------------------------------------------------------ inventory
     def set_inventory(self, tenant: str, cid: str, sku: str, quantity: float) -> Optional[float]:

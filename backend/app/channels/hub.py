@@ -56,6 +56,7 @@ class ChannelHub:
         self.store, self.vault, self.types = store, vault, types
         self.workflows, self.runner = workflows, runner
         self.client_factory = client_factory  # tests inject mock transports per connector type
+        self.listeners: List[Callable[[str, str, str, Dict[str, Any]], None]] = []  # e.g. the PO book
 
     # ------------------------------------------------------------------ connections
     def catalogue(self) -> List[Dict[str, Any]]:
@@ -245,6 +246,11 @@ class ChannelHub:
         full = {"event": type_, "connection_id": cid, "channel_type": conn["type"], "channel_name": conn["name"],
                 **payload}
         self.store.add_event(tenant, cid, type_, full)
+        for listener in self.listeners:
+            try:
+                listener(tenant, cid, type_, full)
+            except Exception:  # a listener bug must not stop syncing
+                log.exception("channel event listener failed for %s", type_)
         return 1 + self._start_workflows(tenant, cid, type_, full)
 
     def _start_workflows(self, tenant: str, cid: str, type_: str, payload: Dict[str, Any]) -> int:

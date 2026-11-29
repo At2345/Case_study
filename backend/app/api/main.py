@@ -422,6 +422,10 @@ def create_app(
     from app.narrative.ollama import OllamaClient
     register_agents(app, {"require": require, "all_roles": ALL_ROLES, "mcp": app.state.playbook_mcp,
                           "llm": OllamaClient.from_env() or llm, "store_dir": store_dir})
+    from app.api.commerce import register as register_commerce
+    from app.commerce.service import Commerce
+    app.state.commerce = Commerce(store_dir / "commerce" / "commerce.db", app.state.channel_hub)
+    register_commerce(app, {"require": require, "all_roles": ALL_ROLES, "commerce": app.state.commerce})
     from app.api.hub import register as register_hub
     from app.hub.products import BY_ID, HubSettings, product_for_path
     app.state.hub_settings = HubSettings(store_dir / "hub")

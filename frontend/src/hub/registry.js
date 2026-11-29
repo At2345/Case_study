@@ -20,7 +20,7 @@ export const PRODUCT_UI = {
     { id: "routing", label: "Warehouses & routing" }] },
   pricing: { icon: Tag, tone: "bg-lime-700", pages: [{ id: "rules", label: "Price rules" }, { id: "consistency", label: "Consistency" }] },
   catalogue: { icon: Boxes, tone: "bg-cyan-700", pages: [{ id: "products", label: "Products" }] },
-  crm: { icon: Users, tone: "bg-pink-600", pages: [{ id: "customers", label: "Customers" }, { id: "service", label: "Service inbox" }] },
+  crm: { icon: Users, tone: "bg-pink-600", pages: [{ id: "customers", label: "Customers" }] },
   returns: { icon: RotateCcw, tone: "bg-rose-700", pages: [{ id: "register", label: "Returns" }] },
   profit: { icon: PiggyBank, tone: "bg-emerald-700", pages: [{ id: "margins", label: "Margins" }] },
   cover: { icon: Umbrella, tone: "bg-violet-600", pages: [{ id: "quotes", label: "Overstock cover", nav: "cover" }] },
@@ -33,7 +33,7 @@ export const PRODUCT_UI = {
 };
 
 // Products whose screens exist in this build (later releases add more without touching the launcher).
-export const BUILT = new Set(["planning", "bi", "channels", "cover", "automate", "audit", "operations", "admin"]);
+export const BUILT = new Set(["planning", "bi", "erp", "channels", "crm", "cover", "automate", "audit", "operations", "admin"]);
 
 export const ProductIcon = PackageCheck; // fallback icon
 

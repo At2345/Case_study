@@ -159,7 +159,9 @@ class EbayConnector(Connector):
         for o in self._pages(f"{self.base}/sell/fulfillment/v1/order", params, "orders"):
             total = (o.get("pricingSummary") or {}).get("total") or {}
             ship_to = ((o.get("fulfillmentStartInstructions") or [{}])[0].get("shippingStep") or {}).get("shipTo") or {}
-            out.append({
+            buyer = o.get("buyer") or {}
+            customer = {"id": buyer["username"], "email": None, "name": ship_to.get("fullName")} if buyer.get("username") else None
+            out.append({**({"customer": customer} if customer else {}),
                 "external_id": o["orderId"], "status": o.get("orderFulfillmentStatus"),
                 "created_at": o.get("creationDate"), "updated_at": o.get("lastModifiedDate"),
                 "currency": total.get("currency"), "total": num(total.get("value")),
@@ -250,8 +252,12 @@ class MiraklConnector(Connector):
         params = {"start_update_date": iso(since)} if since else {}
         out = []
         for o in self._pages("/orders", params, "orders"):
-            address = ((o.get("customer") or {}).get("shipping_address") or {})
-            out.append({
+            cust = o.get("customer") or {}
+            address = cust.get("shipping_address") or {}
+            customer = {"id": str(cust["customer_id"]), "email": None,
+                        "name": " ".join(x for x in (cust.get("firstname"), cust.get("lastname")) if x) or None} \
+                if cust.get("customer_id") else None
+            out.append({**({"customer": customer} if customer else {}),
                 "external_id": o["order_id"], "status": o.get("order_state"), "created_at": o.get("created_date"),
                 "updated_at": o.get("last_updated_date"), "currency": o.get("currency_iso_code"),
                 "total": num(o.get("total_price")), "country": address.get("country_iso_code") or address.get("country"),

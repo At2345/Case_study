@@ -57,6 +57,7 @@ PATH_PRODUCTS: Tuple[Tuple[str, str], ...] = (
     ("/api/v1/workflow-runs", "automate"),
     ("/api/v1/agents", "automate"),
     ("/api/v1/commerce/items", "erp"),
+    ("/api/v1/commerce/receipts", "erp"),
     ("/api/v1/commerce/suppliers", "erp"),
     ("/api/v1/commerce/purchase-orders", "purchasing"),
     ("/api/v1/commerce/reorder", "purchasing"),

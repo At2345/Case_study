@@ -1,0 +1,132 @@
+"""Trading Hub commerce API: ERP, purchasing, CRM & service, orders, pricing, profit, catalogue, returns."""
+from __future__ import annotations
+
+from typing import Any, Dict, List, Optional
+
+from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi.concurrency import run_in_threadpool
+from pydantic import BaseModel, Field, ValidationError
+
+from app.bi.tenancy import DEFAULT_TENANT
+from app.channels.base import ChannelError
+from app.commerce.crm import mask_email
+from app.models.enums import Role
+
+
+class PoRequest(BaseModel):
+    supplier_id: str = Field(..., max_length=32)
+    lines: List[Dict[str, Any]] = Field(..., min_length=1, max_length=500)
+    note: Optional[str] = Field(None, max_length=500)
+
+
+class ReceiveRequest(BaseModel):
+    lines: List[Dict[str, Any]] = Field(..., min_length=1, max_length=500)
+    add_to_connection: Optional[str] = Field(None, max_length=32)
+
+
+def register(app: FastAPI, ctx: Dict[str, Any]) -> None:
+    require, all_roles = ctx["require"], ctx["all_roles"]
+    write_roles, admin = (Role.PLANNER.value, Role.ADMIN.value), Role.ADMIN.value
+    c = ctx["commerce"]
+
+    def tenant(user: Dict[str, str]) -> str:
+        return user.get("tenant") or DEFAULT_TENANT
+
+    def call(fn, *args, **kwargs):
+        try:
+            return fn(*args, **kwargs)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc.args[0]) if exc.args else "Not found")
+        except ValidationError as exc:
+            raise HTTPException(status_code=422, detail="; ".join(
+                f"{'.'.join(map(str, e['loc'])) or 'value'}: {e['msg']}" for e in exc.errors()))
+        except ChannelError as exc:
+            raise HTTPException(status_code=502, detail=str(exc))
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+
+    def masked(user: Dict[str, str], row: Dict[str, Any]) -> Dict[str, Any]:
+        """Auditors see customers without full e-mail addresses."""
+        if user["role"] != "auditor":
+            return row
+        out = {**row, "email": mask_email(row.get("email"))}
+        if "@" in out.get("key", ""):
+            out["key"] = mask_email(out["key"])
+        return out
+
+    # ------------------------------------------------------------------ ERP: items, suppliers, receipts
+    @app.get("/api/v1/commerce/items")
+    def items(q: Optional[str] = Query(None, max_length=80), user=Depends(require(*all_roles))):
+        return {"items": c.erp.items(tenant(user), q)}
+
+    @app.post("/api/v1/commerce/items", status_code=201)
+    def save_item(body: Dict[str, Any], user=Depends(require(*write_roles))):
+        return call(c.erp.upsert_item, tenant(user), body)
+
+    @app.delete("/api/v1/commerce/items/{sku:path}")
+    def delete_item(sku: str, user=Depends(require(*write_roles))):
+        if not c.store.delete(tenant(user), "item", sku):
+            raise HTTPException(status_code=404, detail=f"item {sku} not found")
+        return {"deleted": sku}
+
+    @app.post("/api/v1/commerce/items-import")
+    def import_items(user=Depends(require(*write_roles))):
+        """Create items for SKUs seen in channel stock or orders."""
+        return {"created": c.erp.import_from_channels(tenant(user))}
+
+    @app.get("/api/v1/commerce/suppliers")
+    def suppliers(user=Depends(require(*all_roles))):
+        return {"suppliers": c.erp.suppliers(tenant(user))}
+
+    @app.post("/api/v1/commerce/suppliers", status_code=201)
+    def save_supplier(body: Dict[str, Any], user=Depends(require(*write_roles))):
+        return call(c.erp.upsert_supplier, tenant(user), body)
+
+    @app.get("/api/v1/commerce/receipts")
+    def receipts(po_id: Optional[str] = Query(None, max_length=32), user=Depends(require(*all_roles))):
+        return {"receipts": c.erp.receipts(tenant(user), po_id)}
+
+    # ------------------------------------------------------------------ purchasing: purchase orders
+    @app.get("/api/v1/commerce/purchase-orders")
+    def purchase_orders(status: Optional[str] = Query(None, max_length=24), user=Depends(require(*all_roles))):
+        return {"purchase_orders": c.erp.purchase_orders(tenant(user), status)}
+
+    @app.post("/api/v1/commerce/purchase-orders", status_code=201)
+    def create_po(body: PoRequest, user=Depends(require(*write_roles))):
+        return call(c.erp.create_po, tenant(user), body.supplier_id, body.lines, user["username"], note=body.note)
+
+    @app.get("/api/v1/commerce/purchase-orders/{po_id}")
+    def get_po(po_id: str, user=Depends(require(*all_roles))):
+        return call(c.store.get, tenant(user), "purchase_order", po_id)
+
+    @app.post("/api/v1/commerce/purchase-orders/{po_id}/send")
+    async def send_po(po_id: str, user=Depends(require(*write_roles))):
+        return await run_in_threadpool(call, c.erp.send_po, tenant(user), po_id, user["username"])
+
+    @app.post("/api/v1/commerce/purchase-orders/{po_id}/cancel")
+    def cancel_po(po_id: str, user=Depends(require(*write_roles))):
+        return call(c.erp.cancel_po, tenant(user), po_id, user["username"])
+
+    @app.post("/api/v1/commerce/purchase-orders/{po_id}/receive")
+    async def receive_po(po_id: str, body: ReceiveRequest, user=Depends(require(*write_roles))):
+        return await run_in_threadpool(call, c.erp.receive, tenant(user), po_id, body.lines, user["username"],
+                                       body.add_to_connection)
+
+    # ------------------------------------------------------------------ CRM: customers
+    @app.get("/api/v1/commerce/customers")
+    def customers(q: Optional[str] = Query(None, max_length=120), user=Depends(require(*all_roles))):
+        return {"customers": [masked(user, r) for r in c.crm.customers(tenant(user), q)]}
+
+    @app.get("/api/v1/commerce/customers/{key:path}")
+    def customer(key: str, user=Depends(require(*all_roles))):
+        if user["role"] == "auditor" and "@" in key:
+            raise HTTPException(status_code=403, detail="auditors cannot look customers up by e-mail")
+        return masked(user, call(c.crm.customer, tenant(user), key))
+
+    @app.delete("/api/v1/commerce/customers/{key:path}")
+    def erase_customer(key: str, user=Depends(require(admin))):
+        """GDPR erasure: remove the customer's identity from orders and service cases (cannot be undone)."""
+        return call(c.crm.erase, tenant(user), key)
+
+    for extra in ctx.get("extensions", []):  # later products add their routes here
+        extra(app, ctx, tenant, call, masked)

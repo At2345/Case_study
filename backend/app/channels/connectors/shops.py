@@ -62,7 +62,10 @@ class ShopifyConnector(Connector):
     @staticmethod
     def _order(o: Dict[str, Any]) -> Dict[str, Any]:
         ship = o.get("shipping_address") or {}
-        return {
+        c = o.get("customer") or {}
+        customer = {"id": str(c["id"]), "email": c.get("email") or o.get("email"),
+                    "name": " ".join(x for x in (c.get("first_name"), c.get("last_name")) if x) or None} if c.get("id") else None
+        return {**({"customer": customer} if customer else {}),
             "external_id": str(o["id"]), "status": o.get("fulfillment_status") or o.get("financial_status") or "open",
             "created_at": o.get("created_at"), "updated_at": o.get("updated_at"), "currency": o.get("currency"),
             "total": num(o.get("total_price")), "country": ship.get("country_code"),
@@ -159,7 +162,12 @@ class WooCommerceConnector(Connector):
     def _order(o: Dict[str, Any]) -> Dict[str, Any]:
         def gmt(v: Optional[str]) -> Optional[str]:
             return f"{v}Z" if v and not v.endswith("Z") else v
-        return {
+        billing = o.get("billing") or {}
+        customer = None
+        if billing.get("email") or o.get("customer_id"):
+            customer = {"id": str(o.get("customer_id") or billing.get("email")), "email": billing.get("email"),
+                        "name": " ".join(x for x in (billing.get("first_name"), billing.get("last_name")) if x) or None}
+        return {**({"customer": customer} if customer else {}),
             "external_id": str(o["id"]), "status": o.get("status"),
             "created_at": gmt(o.get("date_created_gmt")), "updated_at": gmt(o.get("date_modified_gmt")),
             "currency": o.get("currency"), "total": num(o.get("total")), "country": (o.get("shipping") or {}).get("country"),
