@@ -21,6 +21,8 @@ import ChannelsPage from "./pages/ChannelsPage";
 import IntegrationsPage from "./pages/IntegrationsPage";
 import ErpPage from "./pages/ErpPage";
 import CrmPage from "./pages/CrmPage";
+import OrdersPage from "./pages/OrdersPage";
+import PricingPage from "./pages/PricingPage";
 
 // React Flow is large; load the editor only when the Workflows tab is opened.
 const WorkflowsPage = lazy(() => import("./pages/WorkflowsPage"));
@@ -220,6 +222,8 @@ export default function App() {
       {at === "channels/connections" && <ChannelsPage role={user.role} />}
       {route.product === "erp" && <ErpPage key={route.page} page={route.page} role={user.role} />}
       {route.product === "crm" && <CrmPage page={route.page} role={user.role} />}
+      {route.product === "orders" && <OrdersPage key={route.page} page={route.page} role={user.role} />}
+      {route.product === "pricing" && <PricingPage key={route.page} page={route.page} role={user.role} />}
       {at === "admin/integrations" && isAdmin && <IntegrationsPage />}
       {at === "admin/products" && isAdmin && <HubProductsPage onChanged={() => api.hubProducts()
         .then((r) => setProducts(r.products.filter((p) => BUILT.has(p.id))))} />}

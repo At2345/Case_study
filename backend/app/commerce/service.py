@@ -6,6 +6,8 @@ from typing import Any
 
 from app.commerce.crm import Crm
 from app.commerce.erp import Erp
+from app.commerce.orders import Orders
+from app.commerce.pricing import Pricing
 from app.commerce.store import CommerceStore
 
 
@@ -15,5 +17,8 @@ class Commerce:
         self.hub = hub
         self.erp = Erp(self.store, hub)
         self.crm = Crm(self.store, hub)
+        self.orders = Orders(self.store, hub)
+        self.pricing = Pricing(self.store, hub)
         if hub is not None:
             hub.listeners.append(self.erp.on_channel_event)  # EDI acks, ship notices, invoices update POs
+            hub.listeners.append(self.orders.on_channel_event)  # optional auto-routing of new orders

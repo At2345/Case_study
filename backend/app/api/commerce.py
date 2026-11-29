@@ -128,5 +128,69 @@ def register(app: FastAPI, ctx: Dict[str, Any]) -> None:
         """GDPR erasure: remove the customer's identity from orders and service cases (cannot be undone)."""
         return call(c.crm.erase, tenant(user), key)
 
+    # ------------------------------------------------------------------ orders & fulfilment
+    @app.get("/api/v1/commerce/orders")
+    def order_inbox(status: Optional[str] = Query(None, pattern="^(new|routed|shipped|cancelled)$"),
+                    days: int = Query(60, ge=1, le=730), user=Depends(require(*all_roles))):
+        return {"orders": c.orders.inbox(tenant(user), status, days)}
+
+    @app.post("/api/v1/commerce/orders/{key:path}/route")
+    async def route_order(key: str, body: Optional[Dict[str, Any]] = None, user=Depends(require(*write_roles))):
+        wid = (body or {}).get("warehouse_id")
+        return await run_in_threadpool(call, c.orders.route, tenant(user), key, user["username"], wid)
+
+    @app.post("/api/v1/commerce/orders/{key:path}/ship")
+    def ship_order(key: str, body: Optional[Dict[str, Any]] = None, user=Depends(require(*write_roles))):
+        b = body or {}
+        return call(c.orders.ship, tenant(user), key, user["username"], b.get("carrier"), b.get("tracking"))
+
+    @app.post("/api/v1/commerce/orders/{key:path}/cancel")
+    def cancel_order(key: str, user=Depends(require(*write_roles))):
+        return call(c.orders.cancel, tenant(user), key, user["username"])
+
+    @app.get("/api/v1/commerce/warehouses")
+    def warehouses(user=Depends(require(*all_roles))):
+        return {"warehouses": c.orders.warehouses(tenant(user)), "routing": c.orders.routing(tenant(user))}
+
+    @app.post("/api/v1/commerce/warehouses", status_code=201)
+    def save_warehouse(body: Dict[str, Any], user=Depends(require(*write_roles))):
+        return call(c.orders.save_warehouse, tenant(user), body)
+
+    @app.put("/api/v1/commerce/routing")
+    def save_routing(body: Dict[str, Any], user=Depends(require(admin))):
+        return call(c.orders.save_routing, tenant(user), body)
+
+    # ------------------------------------------------------------------ pricing
+    @app.get("/api/v1/commerce/pricing/rules")
+    def price_rules(user=Depends(require(*all_roles))):
+        return {"rules": c.pricing.rules(tenant(user)), "fees": c.pricing.fees(tenant(user))}
+
+    @app.post("/api/v1/commerce/pricing/rules", status_code=201)
+    def save_price_rule(body: Dict[str, Any], user=Depends(require(*write_roles))):
+        return call(c.pricing.save_rule, tenant(user), body)
+
+    @app.delete("/api/v1/commerce/pricing/rules/{rule_id}")
+    def delete_price_rule(rule_id: str, user=Depends(require(*write_roles))):
+        if not c.store.delete(tenant(user), "price_rule", rule_id):
+            raise HTTPException(status_code=404, detail=f"price rule {rule_id} not found")
+        return {"deleted": rule_id}
+
+    @app.put("/api/v1/commerce/pricing/fees")
+    def save_fees(body: Dict[str, float], user=Depends(require(admin))):
+        return {"fees": call(c.pricing.save_fees, tenant(user), body)}
+
+    @app.get("/api/v1/commerce/pricing/proposals")
+    def price_proposals(user=Depends(require(*all_roles))):
+        return {"proposals": c.pricing.proposals(tenant(user))}
+
+    @app.post("/api/v1/commerce/pricing/apply")
+    async def apply_prices(body: Optional[Dict[str, Any]] = None, user=Depends(require(*write_roles))):
+        keys = (body or {}).get("keys")
+        return await run_in_threadpool(call, c.pricing.apply, tenant(user), user["username"], keys)
+
+    @app.get("/api/v1/commerce/pricing/consistency")
+    def price_consistency(threshold: float = Query(0.10, ge=0, le=5), user=Depends(require(*all_roles))):
+        return {"skus": c.pricing.consistency(tenant(user), threshold)}
+
     for extra in ctx.get("extensions", []):  # later products add their routes here
         extra(app, ctx, tenant, call, masked)
