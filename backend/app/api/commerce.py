@@ -377,6 +377,33 @@ def register(app: FastAPI, ctx: Dict[str, Any]) -> None:
         """Write available stock to the channels (kits included)."""
         return await run_in_threadpool(call, inv.publish, tenant(user), user["username"], (body or {}).get("connection_ids"))
 
+    # ------------------------------------------------------------------ shop demand planning
+    @app.get("/api/v1/commerce/forecast")
+    async def demand_forecast(user=Depends(require(*all_roles))):
+        return await run_in_threadpool(call, c.demand.forecast, tenant(user))
+
+    @app.put("/api/v1/commerce/forecast/adjust")
+    def demand_adjust(body: Dict[str, Any], user=Depends(require(*write_roles))):
+        try:
+            pct = float(body.get("pct"))
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=422, detail="pct must be a number (0.1 = +10%)")
+        return call(c.demand.adjust, tenant(user), str(body.get("sku") or ""), pct, user["username"], body.get("note"))
+
+    @app.get("/api/v1/commerce/promotions")
+    def promotions(user=Depends(require(*all_roles))):
+        return {"promotions": c.demand.promotions(tenant(user))}
+
+    @app.post("/api/v1/commerce/promotions", status_code=201)
+    def save_promotion(body: Dict[str, Any], user=Depends(require(*write_roles))):
+        return call(c.demand.save_promotion, tenant(user), body, user["username"])
+
+    @app.delete("/api/v1/commerce/promotions/{pid}")
+    def delete_promotion(pid: str, user=Depends(require(*write_roles))):
+        if not c.store.delete(tenant(user), "promotion", pid):
+            raise HTTPException(status_code=404, detail=f"promotion {pid} not found")
+        return {"deleted": pid}
+
     # ------------------------------------------------------------------ overviews and hub search
     from app.commerce.overview import Overview
     overview = Overview(c, c.hub)

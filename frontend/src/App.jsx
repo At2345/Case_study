@@ -30,6 +30,7 @@ import ReturnsPage from "./pages/ReturnsPage";
 import ServicePage from "./pages/ServicePage";
 import OverviewPage from "./pages/OverviewPage";
 import StockPage from "./pages/StockPage";
+import DemandPage from "./pages/DemandPage";
 import DemoPanel from "./components/DemoPanel";
 
 // React Flow is large; load the editor only when the Workflows tab is opened.
@@ -223,6 +224,7 @@ export default function App() {
       {at === "audit/fva" && <ScorecardPage role={user.role} />}
       {at === "planning/supply" && <SupplyRiskPage onNavigateAction={navigateAction} />}
       {at === "operations/runs" && <OperationsPage role={user.role} onReloaded={onChanged} onNavigateAction={navigateAction} initialRunId={operationsRunId} />}
+      {(at === "planning/demand" || at === "planning/promotions") && <DemandPage key={route.page} page={route.page} role={user.role} />}
       {at === "planning/copilot" && <CopilotPage onNavigateAction={navigateAction} />}
       {at === "operations/mcp" && isAdmin && <McpPage role={user.role} />}
       {at === "bi/dashboards" && <BiPage role={user.role} />}

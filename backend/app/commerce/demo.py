@@ -215,6 +215,17 @@ class DemoWorkspace:
         for po in self.c.purchasing.create_pos(tenant, user, skus=["SOLAR-6"]):
             created.append(("purchase_order", po["id"]))
 
+        # demand planning: a new colour without history (forecast from its sibling) and a promotion ahead
+        if not self.c.store.find(tenant, "item", "YM-6-PLUM"):
+            keep("item", self.c.erp.upsert_item(tenant, {
+                "sku": "YM-6-PLUM", "name": "Yoga mat 6 mm, natural rubber, plum", "category": "Yoga & fitness", "brand": "Asana Gear",
+                "cost": 11.0, "price": 34.99, "supplier_id": suppliers["Yoga & fitness"]["id"],
+                "attributes": {"like_sku": "YM-6", "like_factor": 0.4, "bin": "A-02-1"}}))
+        start = (now + timedelta(days=14)).date()
+        keep("promotion", self.c.demand.save_promotion(tenant, {
+            "name": "Kitchen week -15%", "start": start.isoformat(), "end": (start + timedelta(days=6)).isoformat(),
+            "uplift_pct": 0.6, "category": "Kitchen"}, user))
+
         # pricing
         keep("price_rule", self.c.pricing.save_rule(tenant, {"name": "Default: cost plus 150%", "priority": 100, "strategy": "cost_plus",
                                                              "markup_pct": 1.5, "min_margin_pct": 0.2, "rounding": "99"}))

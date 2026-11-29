@@ -8,7 +8,8 @@ import {
 export const PRODUCT_UI = {
   planning: { icon: LineChart, tone: "bg-indigo-600", pages: [
     { id: "workbench", label: "Workbench" }, { id: "scenarios", label: "Scenarios" },
-    { id: "supply", label: "Supply & Risk" }, { id: "copilot", label: "Co-pilot" }] },
+    { id: "supply", label: "Supply & Risk" }, { id: "demand", label: "Shop demand" }, { id: "promotions", label: "Promotions" },
+    { id: "copilot", label: "Co-pilot" }] },
   bi: { icon: BarChart3, tone: "bg-sky-600", pages: [{ id: "dashboards", label: "Dashboards", nav: "bi" }] },
   purchasing: { icon: Truck, tone: "bg-teal-600", pages: [{ id: "overview", label: "Overview" }, 
     { id: "reorder", label: "Reorder suggestions" }, { id: "orders", label: "Purchase orders" },

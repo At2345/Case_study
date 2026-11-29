@@ -154,6 +154,13 @@ export default function PurchasingPage({ page, role }) {
                   onBlur={(e) => Number(e.target.value) !== cfg[k] && act(() => api.saveReorderSettings({ [k]: Number(e.target.value) }), "Settings saved.")} />
               </Field>
             ))}
+            <Field label="Demand">
+              <select data-testid="purchasing-demand-source" value={cfg.demand_source || "forecast"}
+                onChange={(e) => act(() => api.saveReorderSettings({ demand_source: e.target.value }), "Settings saved.")}
+                className="bg-slate-950 border border-slate-700 rounded px-2 py-1 text-xs">
+                <option value="forecast">Shop demand forecast</option><option value="history">Past sales (window)</option>
+              </select>
+            </Field>
             <Field label="Stock across channels">
               <select data-testid="purchasing-stock-mode" value={cfg.stock_mode} onChange={(e) => act(() => api.saveReorderSettings({ stock_mode: e.target.value }), "Settings saved.")}
                 className="bg-slate-950 border border-slate-700 rounded px-2 py-1 text-xs">
@@ -171,6 +178,7 @@ export default function PurchasingPage({ page, role }) {
             { key: "on_order", label: "On order", right: true },
             { key: "days_of_cover", label: "Cover (days)", right: true, render: (r) => (r.days_of_cover ?? "—") },
             { key: "lead_time_days", label: "Lead", right: true, render: (r) => (r.lead_time_days ?? "—") },
+            { key: "demand", label: "Based on", render: (r) => (r.demand === "forecast" ? "forecast" : "past sales") },
             { key: "suggested_quantity", label: "Order", right: true, render: (r) => <b>{r.suggested_quantity}</b> },
           ]} />
       </Panel>

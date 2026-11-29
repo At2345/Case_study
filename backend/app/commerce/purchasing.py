@@ -30,16 +30,20 @@ class Purchasing:
     def __init__(self, store: CommerceStore, hub: Any, erp: Any) -> None:
         self.store, self.hub, self.erp = store, hub, erp
         self.inventory: Any = None  # set by Commerce: when a stock ledger exists it replaces channel stock
+        self.demand: Any = None  # set by Commerce: the shop demand forecast replaces past velocity
 
     def settings(self, tenant: str) -> Dict[str, Any]:
         doc = self.store.find(tenant, "setting", "purchasing") or {}
         return {"stock_mode": doc.get("stock_mode", "pooled"), "safety_days": int(doc.get("safety_days", 7)),
-                "cover_days": int(doc.get("cover_days", 30)), "window_days": int(doc.get("window_days", 30))}
+                "cover_days": int(doc.get("cover_days", 30)), "window_days": int(doc.get("window_days", 30)),
+                "demand_source": doc.get("demand_source", "forecast")}
 
     def save_settings(self, tenant: str, data: Dict[str, Any]) -> Dict[str, Any]:
         merged = {**self.settings(tenant), **data}
         if merged["stock_mode"] not in ("pooled", "separate"):
             raise ValueError("stock_mode must be pooled or separate")
+        if merged["demand_source"] not in ("forecast", "history"):
+            raise ValueError("demand_source must be forecast or history")
         for k in ("safety_days", "cover_days", "window_days"):
             if not 0 <= int(merged[k]) <= 365 or (k == "window_days" and int(merged[k]) < 1):
                 raise ValueError(f"{k} must be between {1 if k == 'window_days' else 0} and 365")
@@ -78,14 +82,26 @@ class Purchasing:
         cfg = self.settings(tenant)
         sold, on_hand, on_order = self._sold(tenant, cfg["window_days"]), self._on_hand(tenant, cfg["stock_mode"]), self._on_order(tenant)
         suppliers = {s["id"]: s for s in self.erp.suppliers(tenant)}
+        weekly: Dict[str, List[float]] = {}
+        use_forecast = cfg["demand_source"] == "forecast" and self.demand is not None
+        if use_forecast:
+            longest = max([s["lead_time_days"] for s in suppliers.values()] + [0]) + cfg["safety_days"] + cfg["cover_days"]
+            weekly = self.demand.component_weekly(tenant, -(-longest // 7) + 1)
+        from app.commerce.demand import units_over
         rows = []
         for item in self.erp.items(tenant):
+            if item.get("components"):
+                continue  # kits are bought as their components
             sku, supplier = item["sku"], suppliers.get(item.get("supplier_id") or "")
-            velocity = sold.get(sku, 0.0) / cfg["window_days"]
             have, coming = on_hand.get(sku, 0.0), on_order.get(sku, 0.0)
             lead = supplier["lead_time_days"] if supplier else None
             horizon = (lead or 0) + cfg["safety_days"] + cfg["cover_days"]
-            target = velocity * horizon
+            if use_forecast and sku in weekly:
+                target = units_over(weekly[sku], horizon)
+                velocity = units_over(weekly[sku], 28) / 28
+            else:
+                velocity = sold.get(sku, 0.0) / cfg["window_days"]
+                target = velocity * horizon
             qty = math.ceil(max(0.0, target - have - coming)) if supplier else 0
             cover = round(have / velocity, 1) if velocity > 0 else None
             rows.append({
@@ -93,6 +109,7 @@ class Purchasing:
                 "supplier_name": supplier["name"] if supplier else None, "lead_time_days": lead,
                 "daily_velocity": round(velocity, 3), "on_hand": have, "on_order": coming,
                 "days_of_cover": cover, "target_units": round(target, 1), "suggested_quantity": qty,
+                "demand": "forecast" if use_forecast and sku in weekly else "history",
                 "urgent": bool(supplier and velocity > 0 and cover is not None and cover < (lead or 0)),
                 "note": None if supplier else "no supplier on the item",
             })
