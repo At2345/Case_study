@@ -42,7 +42,7 @@ export default function CrmPage({ role, page, extra }) {
         <Panel title="Customers" subtitle="Matched across channels by e-mail, otherwise by the channel's customer id. Amazon buyers stay private."
           className="xl:col-span-7" testId="crm-customers">
           <div className="mb-3 max-w-xs"><Input testId="crm-search" value={q} onChange={setQ} placeholder="Search name or e-mail" /></div>
-          <DataTable testId="crm-table" rows={rows.map((r) => ({ ...r, id: r.key }))} empty="No customers yet. They appear when channels sync orders."
+          <DataTable testId="crm-table" csv="customers" rows={rows.map((r) => ({ ...r, id: r.key }))} empty="No customers yet. They appear when channels sync orders."
             columns={[
               { key: "name", label: "Customer", render: (r) => (role === "auditor" ? (r.name || r.key)
                 : <button className="text-indigo-300 hover:underline" data-testid={`crm-open-${r.key}`} onClick={() => open(r.key)}>{r.name || r.key}</button>) },

@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { downloadCsv } from "../lib/csv";
 
 export function Panel({ title, subtitle, right, children, testId, className = "" }) {
   return (
@@ -29,7 +30,7 @@ export function Stat({ label, value, sub, tone = "text-white", testId }) {
 
 export function DataTable({
   columns, rows, testId, empty = "No rows.",
-  rowHeight = 32, viewport = 480, overscan = 8,
+  rowHeight = 32, viewport = 480, overscan = 8, csv,
 }) {
   const [scrollTop, setScrollTop] = useState(0);
   if (!rows || rows.length === 0) return <div data-testid={testId} className="text-xs text-slate-400 py-6 text-center">{empty}</div>;
@@ -47,7 +48,7 @@ export function DataTable({
     </tr>
   );
 
-  return (
+  const table = (
     <div className="overflow-auto" data-testid={testId}
       style={windowed ? { maxHeight: viewport } : undefined}
       onScroll={windowed ? (e) => setScrollTop(e.currentTarget.scrollTop) : undefined}>
@@ -71,6 +72,16 @@ export function DataTable({
           {end < total && spacer((total - end) * rowHeight)}
         </tbody>
       </table>
+    </div>
+  );
+  if (!csv) return table;
+  return (
+    <div>
+      <div className="flex justify-end mb-1">
+        <button className="text-[11px] text-slate-400 hover:text-white" data-testid={`${testId}-csv`}
+          onClick={() => downloadCsv(csv, rows, columns)}>Export CSV ({total})</button>
+      </div>
+      {table}
     </div>
   );
 }

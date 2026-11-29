@@ -58,7 +58,7 @@ export default function OrdersPage({ page, role }) {
               <option value="">All</option>{["new", "routed", "shipped", "cancelled"].map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
           )}>
-          <DataTable testId="orders-table" rows={orders.map((o) => ({ ...o, id: o.key }))} empty="No orders. They appear when channels sync."
+          <DataTable testId="orders-table" csv="orders" rows={orders.map((o) => ({ ...o, id: o.key }))} empty="No orders. They appear when channels sync."
             columns={[
               { key: "created_at", label: "When", render: (o) => when(o.created_at) },
               { key: "external_id", label: "Order", render: (o) => `${names[o.connection_id] || "channel"} · ${o.external_id}` },

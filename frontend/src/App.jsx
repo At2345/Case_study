@@ -28,6 +28,8 @@ import ProfitPage from "./pages/ProfitPage";
 import CataloguePage from "./pages/CataloguePage";
 import ReturnsPage from "./pages/ReturnsPage";
 import ServicePage from "./pages/ServicePage";
+import OverviewPage from "./pages/OverviewPage";
+import DemoPanel from "./components/DemoPanel";
 
 // React Flow is large; load the editor only when the Workflows tab is opened.
 const WorkflowsPage = lazy(() => import("./pages/WorkflowsPage"));
@@ -225,15 +227,17 @@ export default function App() {
       {at === "bi/dashboards" && <BiPage role={user.role} />}
       {at === "cover/quotes" && <CoverPage role={user.role} />}
       {at === "channels/connections" && <ChannelsPage role={user.role} />}
-      {route.product === "erp" && <ErpPage key={route.page} page={route.page} role={user.role} />}
-      {route.product === "crm" && <CrmPage page={route.page} role={user.role} extra={route.page === "service" ? <ServicePage role={user.role} /> : null} />}
-      {route.product === "orders" && <OrdersPage key={route.page} page={route.page} role={user.role} />}
-      {route.product === "pricing" && <PricingPage key={route.page} page={route.page} role={user.role} />}
-      {route.product === "purchasing" && <PurchasingPage key={route.page} page={route.page} role={user.role} />}
-      {route.product === "profit" && <ProfitPage />}
-      {route.product === "catalogue" && <CataloguePage role={user.role} />}
-      {route.product === "returns" && <ReturnsPage role={user.role} />}
+      {route.page === "overview" && <OverviewPage key={route.product} product={route.product} role={user.role} onNavigate={navigate} />}
+      {route.product === "erp" && route.page !== "overview" && <ErpPage key={route.page} page={route.page} role={user.role} />}
+      {route.product === "crm" && route.page !== "overview" && <CrmPage page={route.page} role={user.role} extra={route.page === "service" ? <ServicePage role={user.role} /> : null} />}
+      {route.product === "orders" && route.page !== "overview" && <OrdersPage key={route.page} page={route.page} role={user.role} />}
+      {route.product === "pricing" && route.page !== "overview" && <PricingPage key={route.page} page={route.page} role={user.role} />}
+      {route.product === "purchasing" && route.page !== "overview" && <PurchasingPage key={route.page} page={route.page} role={user.role} />}
+      {at === "profit/margins" && <ProfitPage />}
+      {at === "catalogue/products" && <CataloguePage role={user.role} />}
+      {at === "returns/register" && <ReturnsPage role={user.role} />}
       {at === "admin/integrations" && isAdmin && <IntegrationsPage />}
+      {at === "admin/products" && isAdmin && <div className="px-8 pt-6"><DemoPanel role={user.role} /></div>}
       {at === "admin/products" && isAdmin && <HubProductsPage onChanged={() => api.hubProducts()
         .then((r) => setProducts(r.products.filter((p) => BUILT.has(p.id))))} />}
       {at === "automate/playbooks" && (

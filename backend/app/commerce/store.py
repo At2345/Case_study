@@ -13,7 +13,7 @@ import uuid
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Optional
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 KINDS = ("item", "supplier", "purchase_order", "receipt", "warehouse", "routing_rule", "fulfilment", "price_rule",
          "price_state", "return", "case", "setting")
@@ -53,12 +53,13 @@ class CommerceStore:
         if kind not in KINDS:
             raise ValueError(f"unknown document kind {kind}")
 
-    def put(self, tenant: str, kind: str, doc_id: str, data: Dict[str, Any]) -> Dict[str, Any]:
+    def put(self, tenant: str, kind: str, doc_id: str, data: Dict[str, Any], at: Optional[str] = None) -> Dict[str, Any]:
+        """Insert or replace a document. `at` backdates it (demo data and imports)."""
         self._check(kind)
-        now = now_iso()
+        now = at or now_iso()
         with self.lock, closing(self._connect()) as con:
             old = con.execute("SELECT created_at FROM docs WHERE tenant=? AND kind=? AND id=?", (tenant, kind, doc_id)).fetchone()
-            created = old["created_at"] if old else now
+            created = old["created_at"] if old and not at else now
             doc = {**data, "id": doc_id, "created_at": created, "updated_at": now}
             con.execute("INSERT INTO docs (tenant, kind, id, data, created_at, updated_at) VALUES (?,?,?,?,?,?) "
                         "ON CONFLICT (tenant, kind, id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at",
@@ -92,6 +93,40 @@ class CommerceStore:
         self._check(kind)
         with self.lock, closing(self._connect()) as con:
             return con.execute("DELETE FROM docs WHERE tenant=? AND kind=? AND id=?", (tenant, kind, doc_id)).rowcount > 0
+
+    def put_bulk(self, tenant: str, kind: str, rows: Iterable[Tuple[str, Dict[str, Any], str]]) -> int:
+        """Write many (id, data, at) documents in one transaction (bulk loads)."""
+        self._check(kind)
+        n = 0
+        with self.lock, closing(self._connect()) as con:
+            con.execute("BEGIN")
+            for doc_id, data, at in rows:
+                doc = {**data, "id": doc_id, "created_at": at, "updated_at": at}
+                con.execute("INSERT INTO docs (tenant, kind, id, data, created_at, updated_at) VALUES (?,?,?,?,?,?) "
+                            "ON CONFLICT (tenant, kind, id) DO UPDATE SET data = excluded.data, created_at = excluded.created_at, "
+                            "updated_at = excluded.updated_at", (tenant, kind, doc_id, json.dumps(doc, default=str), at, at))
+                n += 1
+            con.execute("COMMIT")
+        return n
+
+    def delete_where(self, tenant: str, kind: str, id_prefixes: Iterable[str]) -> int:
+        """Delete documents whose id starts with one of the prefixes (e.g. everything of a removed channel)."""
+        self._check(kind)
+        n = 0
+        with self.lock, closing(self._connect()) as con:
+            for prefix in id_prefixes:
+                n += con.execute("DELETE FROM docs WHERE tenant=? AND kind=? AND substr(id, 1, ?) = ?",
+                                 (tenant, kind, len(prefix), prefix)).rowcount
+        return n
+
+    def delete_ids(self, tenant: str, pairs: Iterable[Tuple[str, str]]) -> int:
+        n = 0
+        with self.lock, closing(self._connect()) as con:
+            con.execute("BEGIN")
+            for kind, doc_id in pairs:
+                n += con.execute("DELETE FROM docs WHERE tenant=? AND kind=? AND id=?", (tenant, kind, doc_id)).rowcount
+            con.execute("COMMIT")
+        return n
 
     def put_many(self, tenant: str, kind: str, docs: Iterable[Dict[str, Any]], key: str = "id") -> int:
         n = 0

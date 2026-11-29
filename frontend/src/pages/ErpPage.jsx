@@ -76,6 +76,8 @@ export default function ErpPage({ page, role }) {
             <div className="flex gap-2">
               <button className={ghostCls} data-testid="erp-import" onClick={() => act(api.importItems, (r) => `${r.created} items created from channel SKUs.`)}>
                 Import SKUs from channels</button>
+              <button className={ghostCls} data-testid="erp-import-planning" onClick={() => act(api.itemsFromPlanning, (r) => `${r.created} items created from the S&OP planning data.`)}>
+                Import from S&amp;OP planning</button>
               <button className={buttonCls} data-testid="erp-new-item" onClick={() => setItem({ ...EMPTY_ITEM })}>New item</button>
             </div>
           )}>
@@ -99,7 +101,7 @@ export default function ErpPage({ page, role }) {
               </div>
             </div>
           )}
-          <DataTable testId="erp-items-table" rows={items.map((i) => ({ ...i, id: i.sku }))} empty="No items yet. Import them from your channels or add one."
+          <DataTable testId="erp-items-table" csv="items" rows={items.map((i) => ({ ...i, id: i.sku }))} empty="No items yet. Import them from your channels or add one."
             columns={[
               { key: "sku", label: "SKU", render: (i) => (canWrite
                 ? <button className="font-mono text-indigo-300 hover:underline" onClick={() => setItem({ ...EMPTY_ITEM, ...i, cost: i.cost ?? "", price: i.price ?? "",
@@ -134,7 +136,7 @@ export default function ErpPage({ page, role }) {
               </div>
             </div>
           )}
-          <DataTable testId="erp-suppliers-table" rows={suppliers} empty="No suppliers yet."
+          <DataTable testId="erp-suppliers-table" csv="suppliers" rows={suppliers} empty="No suppliers yet."
             columns={[
               { key: "name", label: "Name", render: (s) => (canWrite
                 ? <button className="text-indigo-300 hover:underline" onClick={() => setSupplier({ ...EMPTY_SUPPLIER, ...s, email: s.email || "",
@@ -148,7 +150,7 @@ export default function ErpPage({ page, role }) {
 
       {page === "receipts" && (
         <Panel title="Goods receipts" subtitle="Every unit received against a purchase order." testId="erp-receipts">
-          <DataTable testId="erp-receipts-table" rows={receipts} empty="Nothing received yet."
+          <DataTable testId="erp-receipts-table" csv="goods-receipts" rows={receipts} empty="Nothing received yet."
             columns={[
               { key: "created_at", label: "When", render: (r) => when(r.created_at) },
               { key: "po_number", label: "Purchase order" },

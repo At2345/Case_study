@@ -86,7 +86,7 @@ export default function ReturnsPage({ role }) {
             </div>
           </div>
         )}
-        <DataTable testId="returns-table" rows={rows} empty="No returns yet."
+        <DataTable testId="returns-table" csv="returns" rows={rows} empty="No returns yet."
           columns={[
             { key: "created_at", label: "Received", render: (r) => when(r.created_at) },
             { key: "sku", label: "SKU", render: (r) => `${r.sku} × ${r.quantity}` },

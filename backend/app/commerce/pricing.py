@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.channels.connectors.demo import effective_type
 from app.commerce.store import CommerceStore, new_id, now_iso
 
 DEFAULT_FEES = {"amazon": 0.15, "ebay": 0.12, "mirakl": 0.15, "shopify": 0.02, "woocommerce": 0.0}
@@ -53,7 +54,7 @@ class Pricing:
         saved = (self.store.find(tenant, "setting", "fees") or {}).get("fees", {})
         out = {}
         for conn in self.hub.store.list_connections(tenant):
-            out[conn["id"]] = float(saved.get(conn["id"], DEFAULT_FEES.get(conn["type"], 0.0)))
+            out[conn["id"]] = float(saved.get(conn["id"], DEFAULT_FEES.get(effective_type(conn), 0.0)))
         return out
 
     def save_fees(self, tenant: str, fees: Dict[str, float]) -> Dict[str, float]:

@@ -115,8 +115,9 @@ class Purchasing:
             done = [p for p in mine if p["status"] == "received" and p.get("sent_at") and p.get("received_at")]
             lead_actual = [(_dt(p["received_at"]) - _dt(p["sent_at"])).total_seconds() / 86400 for p in done]
             on_time = [d <= s["lead_time_days"] + 1e-9 for d in lead_actual]
-            ordered = sum(line["quantity"] for p in mine for line in p["lines"] if p["status"] != "cancelled")
-            received = sum(line.get("received", 0) for p in mine for line in p["lines"])
+            # fill rate only over finished orders; in-flight POs are not "short"
+            ordered = sum(line["quantity"] for p in done for line in p["lines"])
+            received = sum(line.get("received", 0) for p in done for line in p["lines"])
             edi_sent = [p for p in mine if p.get("sent_via") == "edi" and p["status"] != "cancelled"]
             cards.append({
                 "supplier_id": s["id"], "name": s["name"], "purchase_orders": len(mine), "received": len(done),

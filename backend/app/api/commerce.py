@@ -295,5 +295,74 @@ def register(app: FastAPI, ctx: Dict[str, Any]) -> None:
     def close_case(cid: str, user=Depends(require(*write_roles))):
         return call(c.support.close, tenant(user), cid, user["username"])
 
+    # ------------------------------------------------------------------ demo workspace and planning bridge
+    from app.commerce.demo import DemoWorkspace
+    demo = DemoWorkspace(c, c.hub)
+
+    @app.get("/api/v1/admin/demo")
+    def demo_status(user=Depends(require(*all_roles))):
+        return demo.status(tenant(user))
+
+    @app.post("/api/v1/admin/demo", status_code=201)
+    async def demo_load(user=Depends(require(admin))):
+        """Load a sample company (simulated channels, six months of sales, POs, returns, cases)."""
+        return await run_in_threadpool(call, demo.load, tenant(user), user["username"])
+
+    @app.delete("/api/v1/admin/demo")
+    def demo_remove(user=Depends(require(admin))):
+        return call(demo.remove, tenant(user))
+
+    @app.post("/api/v1/commerce/items-from-planning")
+    def items_from_planning(user=Depends(require(*write_roles))):
+        """Create an item for every product in the S&OP planning data that the item master lacks."""
+        svc = ctx.get("planning", lambda: None)()
+        if svc is None:
+            raise HTTPException(status_code=409, detail="no planning data is loaded")
+        t = svc.triage
+        created = 0
+        for pid, grp in t.groupby("product_id"):
+            sku = f"PLN-{pid}"
+            if c.store.find(tenant(user), "item", sku):
+                continue
+            price = grp["sales_price"].dropna()
+            c.erp.upsert_item(tenant(user), {
+                "sku": sku, "name": f"Planning product {pid}", "category": str(grp["abc_category"].iloc[0]),
+                "price": round(float(price.iloc[0]), 2) if len(price) else None,
+                "attributes": {"planning_product_id": str(pid), "planning_channels": sorted(map(str, grp["channel"].unique()))}})
+            created += 1
+        return {"created": created}
+
+    # ------------------------------------------------------------------ overviews and hub search
+    from app.commerce.overview import Overview
+    overview = Overview(c, c.hub)
+
+    @app.get("/api/v1/commerce/overview/{product}")
+    async def product_overview(product: str, user=Depends(require(*all_roles))):
+        return await run_in_threadpool(call, overview.get, tenant(user), product)
+
+    @app.get("/api/v1/hub/search")
+    def hub_search(q: str = Query(..., min_length=2, max_length=80), user=Depends(require(*all_roles))):
+        """Search items, orders, customers, purchase orders and cases the user's products can show."""
+        t, needle = tenant(user), q.strip().lower()
+        settings = getattr(app.state, "hub_settings", None)
+        ok = (lambda pid: settings.allowed(t, user["role"], pid)) if settings else (lambda pid: True)
+        out: List[Dict[str, Any]] = []
+        if ok("erp"):
+            out += [{"type": "item", "title": f"{i['sku']} · {i['name']}", "link": "/erp/items"}
+                    for i in c.erp.items(t, needle)[:8]]
+        if ok("orders"):
+            out += [{"type": "order", "title": f"Order {o['external_id']} · {o['total']} {o['currency']} · {o['status']}",
+                     "link": "/orders/inbox"} for o in c.orders.inbox(t, days=730) if needle in str(o["external_id"]).lower()][:8]
+        if ok("purchasing"):
+            out += [{"type": "purchase_order", "title": f"{p['number']} · {p['supplier_name']} · {p['status']}", "link": "/purchasing/orders"}
+                    for p in c.erp.purchase_orders(t) if needle in p["number"].lower() or needle in p["supplier_name"].lower()][:8]
+        if ok("crm"):
+            if user["role"] != "auditor" or "@" not in needle:
+                out += [{"type": "customer", "title": f"{r.get('name') or '—'} · {masked(user, r).get('email') or ''}", "link": "/crm/customers"}
+                        for r in c.crm.customers(t, needle, limit=8)]
+            out += [{"type": "case", "title": f"Case: {k['subject']} ({k['status']})", "link": "/crm/service"}
+                    for k in c.support.cases(t) if needle in k["subject"].lower()][:5]
+        return {"results": out[:40]}
+
     for extra in ctx.get("extensions", []):  # later products add their routes here
         extra(app, ctx, tenant, call, masked)

@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 from typing import Any, Callable, Dict, List, Optional
 
+from app.channels.connectors.demo import effective_type
 from app.commerce.erp import gtin_ok
 from app.commerce.store import CommerceStore
 
@@ -60,7 +61,7 @@ class Catalogue:
         for row in self.hub.store.inventory(tenant):
             c = conns.get(row["connection_id"])
             if c:
-                out.setdefault(row["sku"], []).append({"id": c["id"], "name": c["name"], "type": c["type"]})
+                out.setdefault(row["sku"], []).append({"id": c["id"], "name": c["name"], "type": effective_type(c)})
         return out
 
     def products(self, tenant: str, q: Optional[str] = None) -> List[Dict[str, Any]]:

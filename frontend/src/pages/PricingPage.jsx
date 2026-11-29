@@ -134,7 +134,7 @@ export default function PricingPage({ page, role }) {
             (r) => `${r.applied.length} prices published${r.errors.length ? `, ${r.errors.length} failed` : ""}.`)}>
             Apply {changes.length} change{changes.length === 1 ? "" : "s"}</button>
         )}>
-        <DataTable testId="pricing-proposals-table" rows={proposals.map((p) => ({ ...p, id: `${p.connection_id}:${p.sku}` }))}
+        <DataTable testId="pricing-proposals-table" csv="price-proposals" rows={proposals.map((p) => ({ ...p, id: `${p.connection_id}:${p.sku}` }))}
           empty="No proposals: add items with costs, connect channels with stock, and create a rule."
           columns={[
             { key: "sku", label: "SKU" },

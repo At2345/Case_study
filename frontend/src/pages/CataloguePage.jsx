@@ -56,7 +56,7 @@ export default function CataloguePage({ role }) {
       )}
       <Panel title="Products" subtitle="Ready means the listing has what the channel usually requires (marketplaces also need GTIN and brand)."
         testId="catalogue-products" right={<div className="w-56"><Input testId="catalogue-search" placeholder="Search SKU or name" value={q} onChange={setQ} /></div>}>
-        <DataTable testId="catalogue-table" rows={rows.map((r) => ({ ...r, id: r.sku }))} empty="No items yet: add or import them in ERP."
+        <DataTable testId="catalogue-table" csv="catalogue" rows={rows.map((r) => ({ ...r, id: r.sku }))} empty="No items yet: add or import them in ERP."
           columns={[
             { key: "sku", label: "SKU" },
             { key: "name", label: "Name" },

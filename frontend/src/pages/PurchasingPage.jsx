@@ -56,7 +56,7 @@ export default function PurchasingPage({ page, role }) {
       <main className="flex-1 px-8 py-6 space-y-6" data-testid="purchasing-page">
         {notes}
         <Panel title="Supplier scorecards" subtitle="From sent and received purchase orders: on-time against the promised lead time, fill rate, EDI acknowledgements." testId="purchasing-scorecards">
-          <DataTable testId="purchasing-scorecards-table" rows={cards.map((c) => ({ ...c, id: c.supplier_id }))} empty="No suppliers yet (add them in ERP)."
+          <DataTable testId="purchasing-scorecards-table" csv="supplier-scorecards" rows={cards.map((c) => ({ ...c, id: c.supplier_id }))} empty="No suppliers yet (add them in ERP)."
             columns={[
               { key: "name", label: "Supplier" },
               { key: "purchase_orders", label: "POs", right: true },
@@ -109,7 +109,7 @@ export default function PurchasingPage({ page, role }) {
               {supplier && <div className="col-span-full text-[11px] text-slate-400">Lead time {supplier.lead_time_days} days · {supplier.edi_connection_id ? "sent by EDI" : "sent manually"}</div>}
             </div>
           )}
-          <DataTable testId="purchasing-orders-table" rows={pos} empty="No purchase orders."
+          <DataTable testId="purchasing-orders-table" csv="purchase-orders" rows={pos} empty="No purchase orders."
             columns={[
               { key: "number", label: "PO" },
               { key: "supplier_name", label: "Supplier" },
@@ -162,7 +162,7 @@ export default function PurchasingPage({ page, role }) {
             </Field>
           </div>
         )}
-        <DataTable testId="purchasing-reorder-table" rows={data.suggestions.map((r) => ({ ...r, id: r.sku }))} empty="No items yet: add items in ERP."
+        <DataTable testId="purchasing-reorder-table" csv="reorder-suggestions" rows={data.suggestions.map((r) => ({ ...r, id: r.sku }))} empty="No items yet: add items in ERP."
           columns={[
             { key: "sku", label: "SKU", render: (r) => <span className={r.urgent ? "text-rose-300" : ""}>{r.sku}</span> },
             { key: "supplier_name", label: "Supplier", render: (r) => r.supplier_name || <span className="text-slate-500">{r.note}</span> },

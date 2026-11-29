@@ -8,8 +8,8 @@ Python 3.9+ and Node 18+ (Docker is not required).
 
 ```powershell
 pip install -r backend/requirements.txt
-python -m pytest                                         # 361 backend tests
-cd frontend; npm install; npm test; cd ..                # 133 frontend tests
+python -m pytest                                         # 367 backend tests
+cd frontend; npm install; npm test; cd ..                # 140 frontend tests
 ```
 
 ### 1. Build the cycle artifacts (writes to `reports/`)
@@ -74,6 +74,14 @@ the API then answers `403` for that product's endpoints (`backend/app/hub/produc
 | Returns | Grade A–D, dispositions without destruction (ESPR), restock to a channel, return rates | `/api/v1/commerce/returns` |
 | Profit | Contribution per SKU/channel after fees, landed cost and refunds | `/api/v1/commerce/profit` |
 | Overstock cover, Automate, Audit, Operations, Admin | As described below | |
+
+Every commerce product opens on an **Overview** (key figures, what needs attention, getting-started steps,
+recent activity); the header search finds items, orders, POs, customers and cases; main tables export CSV.
+To try the hub without accounts, an admin loads the **demo company** under Admin → Products (or from an empty
+overview): 30 products, 5 suppliers and three simulated channels (`demo` connector type imitating Amazon,
+eBay and a shop) with six months of seasonal sales, POs, returns and cases. The simulated channels keep selling
+on each sync. "Remove demo company" deletes exactly what it created. ERP can also import the S&OP planning
+products as items (`POST /api/v1/commerce/items-from-planning`).
 
 Commerce data lives in SQLite (`var/commerce/commerce.db`). Description and reply drafts use only a local
 Ollama model (`OLLAMA_MODEL`); without one, templates are used. Drafts are never published or sent until a

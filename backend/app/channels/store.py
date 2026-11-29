@@ -105,6 +105,13 @@ class ChannelStore:
             con.execute("DELETE FROM inventory WHERE tenant = ? AND connection_id = ?", (tenant, cid))
         return n > 0
 
+    def purge_connection(self, tenant: str, cid: str) -> bool:
+        """Delete a connection with its orders, stock and events (used to remove demo data)."""
+        with self._lock, closing(self._connect()) as con:
+            for table in ("orders", "inventory", "events"):
+                con.execute(f"DELETE FROM {table} WHERE tenant = ? AND connection_id = ?", (tenant, cid))
+            return con.execute("DELETE FROM connections WHERE tenant = ? AND id = ?", (tenant, cid)).rowcount > 0
+
     def secrets_token(self, tenant: str, cid: str) -> Optional[str]:
         return self.get_connection(tenant, cid, with_secrets=True).get("secrets")
 
@@ -140,6 +147,19 @@ class ChannelStore:
                         "customer=COALESCE(?, customer) WHERE tenant = ? AND connection_id = ? AND external_id = ?",
                         (*values, tenant, cid, str(order["external_id"])))
             return "updated"
+
+    def bulk_orders(self, tenant: str, cid: str, orders: List[Dict[str, Any]]) -> int:
+        """Insert or replace many orders in one transaction (history loads; emits no events)."""
+        with self._lock, closing(self._connect()) as con:
+            con.execute("BEGIN")
+            for o in orders:
+                con.execute("INSERT OR REPLACE INTO orders (tenant, connection_id, external_id, status, created_at, updated_at, "
+                            "currency, total, country, lines, customer, seen_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                            (tenant, cid, str(o["external_id"]), o.get("status"), o.get("created_at"), o.get("updated_at"),
+                             o.get("currency"), o.get("total"), o.get("country"), json.dumps(o.get("lines") or [], sort_keys=True),
+                             json.dumps(o["customer"], sort_keys=True) if o.get("customer") else None, o.get("updated_at") or now_iso()))
+            con.execute("COMMIT")
+        return len(orders)
 
     def erase_customer(self, tenant: str, matches) -> int:
         """GDPR erasure: drop the buyer identity from every order whose customer matches."""

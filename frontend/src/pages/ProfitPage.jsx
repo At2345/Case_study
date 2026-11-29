@@ -50,7 +50,7 @@ export default function ProfitPage() {
             </select>
           </div>
         )}>
-        <DataTable testId="profit-table" rows={(data?.rows || []).map((r) => ({ ...r, id: r.key }))} empty="No sales in this period."
+        <DataTable testId="profit-table" csv="profit" rows={(data?.rows || []).map((r) => ({ ...r, id: r.key }))} empty="No sales in this period."
           columns={[
             ...(groupBy !== "channel" ? [{ key: "sku", label: "SKU" }] : []),
             ...(groupBy !== "sku" ? [{ key: "channel", label: "Channel" }] : []),

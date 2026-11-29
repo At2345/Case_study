@@ -3,6 +3,7 @@ import { CheckCheck, Download, FileText, HelpCircle, LogOut, Settings, ShieldChe
 import { monthLabel } from "../lib/format";
 import NotificationBell from "./NotificationBell";
 import AppLauncher from "./AppLauncher";
+import HubSearch from "./HubSearch";
 import { PRODUCT_UI, ProductIcon, visiblePages } from "../hub/registry";
 
 const HELP = "https://github.com/At2345/Case_study#readme";
@@ -60,6 +61,7 @@ export default function HubHeader({ user, products, product, page, onNavigate, o
               )}
             </div>
           )}
+          <HubSearch onNavigate={onNavigate} />
           <a href={HELP} target="_blank" rel="noreferrer" aria-label="Help" className="p-2 rounded-full text-slate-300 hover:bg-slate-800">
             <HelpCircle className="h-5 w-5" />
           </a>
