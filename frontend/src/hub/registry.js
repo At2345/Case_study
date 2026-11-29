@@ -33,8 +33,8 @@ export const PRODUCT_UI = {
 };
 
 // Products whose screens exist in this build (later releases add more without touching the launcher).
-export const BUILT = new Set(["planning", "bi", "erp", "channels", "orders", "pricing", "crm", "cover", "automate", "audit",
-  "operations", "admin"]);
+export const BUILT = new Set(["planning", "bi", "purchasing", "erp", "channels", "orders", "pricing", "crm", "profit", "cover",
+  "automate", "audit", "operations", "admin"]);
 
 export const ProductIcon = PackageCheck; // fallback icon
 

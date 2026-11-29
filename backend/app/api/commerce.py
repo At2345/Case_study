@@ -192,5 +192,29 @@ def register(app: FastAPI, ctx: Dict[str, Any]) -> None:
     def price_consistency(threshold: float = Query(0.10, ge=0, le=5), user=Depends(require(*all_roles))):
         return {"skus": c.pricing.consistency(tenant(user), threshold)}
 
+    # ------------------------------------------------------------------ purchasing
+    @app.get("/api/v1/commerce/reorder")
+    def reorder(user=Depends(require(*all_roles))):
+        return c.purchasing.suggestions(tenant(user))
+
+    @app.put("/api/v1/commerce/reorder/settings")
+    def reorder_settings(body: Dict[str, Any], user=Depends(require(*write_roles))):
+        return call(c.purchasing.save_settings, tenant(user), body)
+
+    @app.post("/api/v1/commerce/reorder/purchase-orders", status_code=201)
+    def reorder_pos(body: Optional[Dict[str, Any]] = None, user=Depends(require(*write_roles))):
+        """Draft one purchase order per supplier from the suggestions (review and send them afterwards)."""
+        return {"purchase_orders": call(c.purchasing.create_pos, tenant(user), user["username"], (body or {}).get("skus"))}
+
+    @app.get("/api/v1/commerce/reorder/scorecards")
+    def scorecards(user=Depends(require(*all_roles))):
+        return {"suppliers": c.purchasing.scorecards(tenant(user))}
+
+    # ------------------------------------------------------------------ profit
+    @app.get("/api/v1/commerce/profit")
+    def profit(days: int = Query(30, ge=1, le=730), group_by: str = Query("sku", pattern="^(sku|channel|sku_channel)$"),
+               user=Depends(require(*all_roles))):
+        return call(c.profit.margins, tenant(user), days, group_by)
+
     for extra in ctx.get("extensions", []):  # later products add their routes here
         extra(app, ctx, tenant, call, masked)
