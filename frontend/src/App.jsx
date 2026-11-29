@@ -29,6 +29,7 @@ import CataloguePage from "./pages/CataloguePage";
 import ReturnsPage from "./pages/ReturnsPage";
 import ServicePage from "./pages/ServicePage";
 import OverviewPage from "./pages/OverviewPage";
+import StockPage from "./pages/StockPage";
 import DemoPanel from "./components/DemoPanel";
 
 // React Flow is large; load the editor only when the Workflows tab is opened.
@@ -228,7 +229,8 @@ export default function App() {
       {at === "cover/quotes" && <CoverPage role={user.role} />}
       {at === "channels/connections" && <ChannelsPage role={user.role} />}
       {route.page === "overview" && <OverviewPage key={route.product} product={route.product} role={user.role} onNavigate={navigate} />}
-      {route.product === "erp" && route.page !== "overview" && <ErpPage key={route.page} page={route.page} role={user.role} />}
+      {(at === "erp/stock" || at === "erp/moves") && <StockPage key={route.page} page={route.page} role={user.role} />}
+      {route.product === "erp" && !["overview", "stock", "moves"].includes(route.page) && <ErpPage key={route.page} page={route.page} role={user.role} />}
       {route.product === "crm" && route.page !== "overview" && <CrmPage page={route.page} role={user.role} extra={route.page === "service" ? <ServicePage role={user.role} /> : null} />}
       {route.product === "orders" && route.page !== "overview" && <OrdersPage key={route.page} page={route.page} role={user.role} />}
       {route.product === "pricing" && route.page !== "overview" && <PricingPage key={route.page} page={route.page} role={user.role} />}

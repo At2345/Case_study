@@ -66,8 +66,14 @@ class Overview:
     def _erp(self, tenant: str) -> Dict[str, Any]:
         items = self.c.store.list(tenant, "item")
         suppliers = self.c.store.list(tenant, "supplier")
-        stock = self.c.purchasing._on_hand(tenant, self.c.purchasing.settings(tenant)["stock_mode"])
-        value = sum(stock.get(i["sku"], 0) * (i.get("cost") or 0) for i in items)
+        ledger = self.c.inventory.has_ledger(tenant)
+        if ledger:
+            levels = self.c.inventory.levels(tenant)
+            value, negative, out_of_stock = levels["totals"]["value"], levels["totals"]["negative"], levels["totals"]["out_of_stock"]
+        else:
+            stock = self.c.purchasing._on_hand(tenant, self.c.purchasing.settings(tenant)["stock_mode"])
+            value = sum(stock.get(i["sku"], 0) * (i.get("cost") or 0) for i in items)
+            negative = out_of_stock = 0
         pos = self.c.store.list(tenant, "purchase_order")
         awaiting = [p for p in pos if p["status"] in OPEN_PO]
         no_cost = sum(1 for i in items if i.get("cost") is None)
@@ -75,8 +81,11 @@ class Overview:
         receipts = self.c.store.list(tenant, "receipt", limit=8)
         return {
             "kpis": [kpi("Items", len(items)), kpi("Suppliers", len(suppliers)),
-                     kpi("Stock value at cost", money(value), "channel stock × landed cost"), kpi("POs awaiting goods", len(awaiting))],
-            "todos": [todo("Items without landed cost", no_cost, "/erp/items"),
+                     kpi("Stock value at cost", money(value), "warehouse stock × landed cost" if ledger else "channel stock × landed cost"),
+                     kpi("POs awaiting goods", len(awaiting))],
+            "todos": [todo("SKUs out of stock", out_of_stock, "/erp/stock", "rose"),
+                      todo("Stock positions below zero (count them)", negative, "/erp/stock", "rose"),
+                      todo("Items without landed cost", no_cost, "/erp/items"),
                       todo("Items without supplier", no_supplier, "/erp/items"),
                       todo("Purchase orders to receive", len(awaiting), "/purchasing/orders", "sky")],
             "activity": [{"at": r["created_at"], "text": f"Received {r['quantity']:g} × {r['sku']} ({r.get('po_number', '')})",
@@ -84,7 +93,8 @@ class Overview:
             "steps": [step("Import items from your channels", items, "/erp/items"),
                       step("Add suppliers with lead times", suppliers, "/erp/suppliers"),
                       step("Give every item a landed cost", items and not no_cost, "/erp/items"),
-                      step("Link items to suppliers", items and not no_supplier, "/erp/items")],
+                      step("Link items to suppliers", items and not no_supplier, "/erp/items"),
+                      step("Start the stock ledger (opening balance per warehouse)", ledger, "/erp/stock")],
         }
 
     def _purchasing(self, tenant: str) -> Dict[str, Any]:

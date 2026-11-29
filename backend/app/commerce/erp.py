@@ -42,6 +42,7 @@ class Item(BaseModel):
     description: Optional[str] = Field(None, max_length=10_000)
     attributes: Dict[str, Any] = Field(default_factory=dict)
     images: List[str] = Field(default_factory=list, max_length=20)
+    components: List[Dict[str, Any]] = Field(default_factory=list, max_length=30, description="Kit: [{sku, quantity}]")
 
     @field_validator("gtin")
     @classmethod
@@ -72,12 +73,25 @@ class PoLine(BaseModel):
 class Erp:
     def __init__(self, store: CommerceStore, hub: Any = None) -> None:
         self.store, self.hub = store, hub
+        self.inventory: Any = None  # set by Commerce: receipts book stock movements
 
     # ------------------------------------------------------------------ items
     def upsert_item(self, tenant: str, data: Dict[str, Any]) -> Dict[str, Any]:
         item = Item.model_validate(data)
         if item.supplier_id and not self.store.find(tenant, "supplier", item.supplier_id):
             raise ValueError(f"supplier {item.supplier_id} not found")
+        clean = []
+        for comp in item.components:
+            sku, qty = str(comp.get("sku") or ""), float(comp.get("quantity") or 0)
+            part = self.store.find(tenant, "item", sku)
+            if sku == item.sku or part is None:
+                raise ValueError(f"kit component {sku or '?'} must be another existing item")
+            if part.get("components"):
+                raise ValueError("a kit cannot contain another kit")
+            if qty <= 0:
+                raise ValueError("kit component quantities must be positive")
+            clean.append({"sku": sku, "quantity": qty})
+        item.components = clean
         return self.store.put(tenant, "item", item.sku, item.model_dump())
 
     def items(self, tenant: str, q: Optional[str] = None) -> List[Dict[str, Any]]:
@@ -168,7 +182,7 @@ class Erp:
             return self.store.put(tenant, "purchase_order", po_id, po)
 
     def receive(self, tenant: str, po_id: str, lines: List[Dict[str, Any]], user: str,
-                add_to_connection: Optional[str] = None) -> Dict[str, Any]:
+                add_to_connection: Optional[str] = None, warehouse_id: Optional[str] = None) -> Dict[str, Any]:
         with self.store.lock:
             po = self.store.get(tenant, "purchase_order", po_id)
             if po["status"] in ("draft", "cancelled", "rejected", "received"):
@@ -190,6 +204,8 @@ class Erp:
                 po["received_at"] = now_iso()
             self._event(po, "received", user, [{"sku": s, "quantity": q} for s, q in stock_updates])
             po = self.store.put(tenant, "purchase_order", po_id, po)
+            if self.inventory is not None:
+                self.inventory.on_received(tenant, po, stock_updates, warehouse_id, user)
         if add_to_connection and self.hub is not None:
             for sku, qty in stock_updates:  # add the units to that channel's available stock
                 current = sum(r["quantity"] for r in self.hub.store.inventory(tenant, add_to_connection, sku))

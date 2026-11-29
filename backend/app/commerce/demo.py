@@ -116,7 +116,8 @@ class DemoWorkspace:
                     "gtin": gtin13(rng) if has_gtin else None,
                     "images": [f"https://images.example.com/{sku.lower()}-1.jpg"] if has_img else [],
                     "description": (f"{name} from {BRANDS[cat]}. " + "Made for everyday use, tested for durability and easy to care for. " * 3)
-                    if has_desc else None, "attributes": {"material": rng.choice(["rubber", "steel", "linen", "cotton", "oak", "silicone"])}}
+                    if has_desc else None, "attributes": {"material": rng.choice(["rubber", "steel", "linen", "cotton", "oak", "silicone"]),
+                                                        "bin": f"{'ABCDE'[list(BRANDS).index(cat)]}-{rng.randint(1, 12):02d}-{rng.randint(1, 5)}"}}
             keep("item", self.c.erp.upsert_item(tenant, item))
 
         # customers (reserved example.com addresses), a few loyal ones buy often
@@ -155,6 +156,19 @@ class DemoWorkspace:
         tpl = keep("warehouse", self.c.orders.save_warehouse(tenant, {"name": "Benelux & FR 3PL", "kind": "3pl", "country": "NL"}))
         self.c.orders.save_routing(tenant, {"rules": [{"warehouse_id": tpl["id"], "countries": ["FR", "NL", "BE"]}],
                                             "default_warehouse_id": own["id"], "auto_route": False})
+        # stock ledger: opening balances (80% own DC, 20% 3PL) at the end of the history, plus a kit
+        opening = []
+        for sku, *_ in CATALOGUE:
+            total = sum(r["quantity"] for r in self.hub.store.inventory(tenant, connections[0], sku))
+            near = int(total * 0.8)
+            opening += [(sku, own["id"], near, "opening", "demo", "opening balance"),
+                        (sku, tpl["id"], total - near, "opening", "demo", "opening balance")]
+        self.c.inventory.moves_bulk(tenant, opening, user, at=(now - timedelta(days=1)).isoformat())
+        if not self.c.store.find(tenant, "item", "YOGA-SET"):
+            keep("item", self.c.erp.upsert_item(tenant, {
+                "sku": "YOGA-SET", "name": "Yoga starter set: mat 6 mm, cork block and strap", "category": "Yoga & fitness",
+                "brand": "Asana Gear", "price": 49.99, "cost": 15.6, "supplier_id": suppliers["Yoga & fitness"]["id"],
+                "components": [{"sku": "YM-6", "quantity": 1}, {"sku": "YB-CORK", "quantity": 1}, {"sku": "YS-STRAP", "quantity": 1}]}))
         rows = []
         for cid in connections:
             for o in self.hub.store.orders(tenant, cid, limit=100_000):
@@ -247,6 +261,7 @@ class DemoWorkspace:
         removed += self.c.store.delete_where(tenant, "price_state", prefixes)
         for cid in doc["connections"]:
             self.hub.store.purge_connection(tenant, cid)
+        self.c.inventory.purge(tenant, warehouse_ids=[i for k, i in doc["docs"] if k == "warehouse"])
         fees = self.c.store.find(tenant, "setting", "fees")
         if fees:
             fees["fees"] = {k: v for k, v in fees.get("fees", {}).items() if k not in doc["connections"]}

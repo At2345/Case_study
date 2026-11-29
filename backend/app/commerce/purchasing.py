@@ -29,6 +29,7 @@ def _dt(value: Optional[str]) -> Optional[datetime]:
 class Purchasing:
     def __init__(self, store: CommerceStore, hub: Any, erp: Any) -> None:
         self.store, self.hub, self.erp = store, hub, erp
+        self.inventory: Any = None  # set by Commerce: when a stock ledger exists it replaces channel stock
 
     def settings(self, tenant: str) -> Dict[str, Any]:
         doc = self.store.find(tenant, "setting", "purchasing") or {}
@@ -58,6 +59,8 @@ class Purchasing:
         return sold
 
     def _on_hand(self, tenant: str, mode: str) -> Dict[str, float]:
+        if self.inventory is not None and self.inventory.has_ledger(tenant):
+            return self.inventory.available(tenant)
         per: Dict[str, List[float]] = defaultdict(list)
         for row in self.hub.store.inventory(tenant):
             per[row["sku"]].append(float(row["quantity"]))

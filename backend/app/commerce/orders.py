@@ -48,6 +48,7 @@ def order_key(connection_id: str, external_id: str) -> str:
 class Orders:
     def __init__(self, store: CommerceStore, hub: Any) -> None:
         self.store, self.hub = store, hub
+        self.inventory: Any = None  # set by Commerce: shipping books sale movements
 
     # ------------------------------------------------------------------ warehouses and routing
     def save_warehouse(self, tenant: str, data: Dict[str, Any]) -> Dict[str, Any]:
@@ -134,12 +135,20 @@ class Orders:
 
     def ship(self, tenant: str, key: str, user: str, carrier: Optional[str] = None,
              tracking: Optional[str] = None) -> Dict[str, Any]:
-        self._order(tenant, key)
+        order = self._order(tenant, key)
         with self.store.lock:
             f = self._fulfilment(tenant, key)
             if f["status"] == "cancelled":
                 raise ValueError("order is cancelled")
+            if f["status"] == "on_hold":
+                raise ValueError(f"order is on hold: {f.get('hold_reason') or 'release it first'}")
+            first_time = f["status"] != "shipped"
             f.update(status="shipped", carrier=carrier, tracking=tracking, shipped_at=now_iso())
+            if first_time and self.inventory is not None:
+                shipments = f.get("shipments") or ([{"warehouse_id": f["warehouse_id"],
+                                                     "lines": [ln for ln in order["lines"] if ln.get("sku")]}]
+                                                   if f.get("warehouse_id") else [])
+                self.inventory.on_shipped(tenant, key, shipments, user)
             f["events"].append({"at": now_iso(), "event": "shipped", "by": user, "carrier": carrier})
             return self.store.put(tenant, "fulfilment", key, f)
 

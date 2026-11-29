@@ -22,6 +22,7 @@ class PoRequest(BaseModel):
 class ReceiveRequest(BaseModel):
     lines: List[Dict[str, Any]] = Field(..., min_length=1, max_length=500)
     add_to_connection: Optional[str] = Field(None, max_length=32)
+    warehouse_id: Optional[str] = Field(None, max_length=32)
 
 
 def register(app: FastAPI, ctx: Dict[str, Any]) -> None:
@@ -110,7 +111,7 @@ def register(app: FastAPI, ctx: Dict[str, Any]) -> None:
     @app.post("/api/v1/commerce/purchase-orders/{po_id}/receive")
     async def receive_po(po_id: str, body: ReceiveRequest, user=Depends(require(*write_roles))):
         return await run_in_threadpool(call, c.erp.receive, tenant(user), po_id, body.lines, user["username"],
-                                       body.add_to_connection)
+                                       body.add_to_connection, body.warehouse_id)
 
     # ------------------------------------------------------------------ CRM: customers
     @app.get("/api/v1/commerce/customers")
@@ -252,7 +253,7 @@ def register(app: FastAPI, ctx: Dict[str, Any]) -> None:
     async def close_return(rid: str, body: Optional[Dict[str, Any]] = None, user=Depends(require(*write_roles))):
         b = body or {}
         return await run_in_threadpool(call, c.returns.close, tenant(user), rid, user["username"], b.get("disposition"),
-                                       b.get("restock_connection"))
+                                       b.get("restock_connection"), b.get("restock_warehouse"))
 
     # ------------------------------------------------------------------ service inbox (CRM)
     @app.get("/api/v1/commerce/cases")
@@ -331,6 +332,50 @@ def register(app: FastAPI, ctx: Dict[str, Any]) -> None:
                 "attributes": {"planning_product_id": str(pid), "planning_channels": sorted(map(str, grp["channel"].unique()))}})
             created += 1
         return {"created": created}
+
+    # ------------------------------------------------------------------ inventory (stock ledger)
+    inv = c.inventory
+
+    @app.get("/api/v1/commerce/stock")
+    async def stock_levels(warehouse_id: Optional[str] = Query(None, max_length=32), user=Depends(require(*all_roles))):
+        return await run_in_threadpool(inv.levels, tenant(user), warehouse_id)
+
+    @app.get("/api/v1/commerce/stock/moves")
+    def stock_moves(sku: Optional[str] = Query(None, max_length=80), warehouse_id: Optional[str] = Query(None, max_length=32),
+                    type: Optional[str] = Query(None, max_length=20), limit: int = Query(500, ge=1, le=5000),
+                    user=Depends(require(*all_roles))):
+        return {"moves": inv.movements(tenant(user), sku, warehouse_id, type, limit)}
+
+    @app.post("/api/v1/commerce/stock/adjust", status_code=201)
+    def stock_adjust(body: Dict[str, Any], user=Depends(require(*write_roles))):
+        try:
+            qty = float(body.get("quantity"))
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=422, detail="quantity must be a number")
+        return call(inv.adjust, tenant(user), str(body.get("sku") or ""), str(body.get("warehouse_id") or ""), qty,
+                    user["username"], body.get("note"))
+
+    @app.post("/api/v1/commerce/stock/count", status_code=201)
+    def stock_count(body: Dict[str, Any], user=Depends(require(*write_roles))):
+        counts = body.get("counts") or []
+        if not isinstance(counts, list) or not counts or len(counts) > 5000:
+            raise HTTPException(status_code=422, detail="counts must list 1 to 5000 {sku, counted}")
+        return call(inv.count, tenant(user), str(body.get("warehouse_id") or ""), counts, user["username"])
+
+    @app.post("/api/v1/commerce/stock/transfer", status_code=201)
+    def stock_transfer(body: Dict[str, Any], user=Depends(require(*write_roles))):
+        return {"moves": call(inv.transfer, tenant(user), str(body.get("sku") or ""), str(body.get("from_warehouse_id") or ""),
+                              str(body.get("to_warehouse_id") or ""), float(body.get("quantity") or 0), user["username"])}
+
+    @app.post("/api/v1/commerce/stock/opening")
+    def stock_opening(body: Dict[str, Any], user=Depends(require(*write_roles))):
+        """Start the ledger: channel stock becomes the opening balance of one warehouse."""
+        return call(inv.opening_from_channels, tenant(user), str(body.get("warehouse_id") or ""), user["username"])
+
+    @app.post("/api/v1/commerce/stock/publish")
+    async def stock_publish(body: Optional[Dict[str, Any]] = None, user=Depends(require(*write_roles))):
+        """Write available stock to the channels (kits included)."""
+        return await run_in_threadpool(call, inv.publish, tenant(user), user["username"], (body or {}).get("connection_ids"))
 
     # ------------------------------------------------------------------ overviews and hub search
     from app.commerce.overview import Overview

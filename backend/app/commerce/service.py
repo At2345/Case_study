@@ -7,6 +7,7 @@ from typing import Any, Callable, Optional
 from app.commerce.catalogue import Catalogue
 from app.commerce.crm import Crm
 from app.commerce.erp import Erp
+from app.commerce.inventory import Inventory
 from app.commerce.orders import Orders
 from app.commerce.pricing import Pricing
 from app.commerce.profit import Profit
@@ -29,6 +30,9 @@ class Commerce:
         self.profit = Profit(self.store, hub, self.pricing)
         self.catalogue = Catalogue(self.store, hub, llm_factory)
         self.returns = Returns(self.store, hub)
+        self.inventory = Inventory(self.store, hub, self.orders)
+        for product in (self.erp, self.orders, self.returns, self.purchasing):
+            product.inventory = self.inventory
         self.support = Support(self.store, self.orders, self.returns, llm_factory, deliver=_deliver)
         if hub is not None:
             hub.listeners.append(self.erp.on_channel_event)  # EDI acks, ship notices, invoices update POs

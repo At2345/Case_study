@@ -36,6 +36,7 @@ class ReturnIn(BaseModel):
 class Returns:
     def __init__(self, store: CommerceStore, hub: Any) -> None:
         self.store, self.hub = store, hub
+        self.inventory: Any = None  # set by Commerce: restocked units go back into a warehouse
 
     def _event(self, r: Dict[str, Any], event: str, user: str, detail: Any = None) -> None:
         r.setdefault("timeline", []).append({"at": now_iso(), "event": event, "by": user, "detail": detail})
@@ -67,7 +68,7 @@ class Returns:
             return self.store.put(tenant, "return", rid, r)
 
     def close(self, tenant: str, rid: str, user: str, disposition: Optional[str] = None,
-              restock_connection: Optional[str] = None) -> Dict[str, Any]:
+              restock_connection: Optional[str] = None, restock_warehouse: Optional[str] = None) -> Dict[str, Any]:
         with self.store.lock:
             r = self.store.get(tenant, "return", rid)
             if r["status"] != "graded":
@@ -84,6 +85,8 @@ class Returns:
                 current = rows[0]["quantity"] if rows else 0
                 self.hub.set_inventory(tenant, restock_connection, r["sku"], int(current + r["quantity"]))
                 r["restocked_to"] = restock_connection
+            if disposition == "restock" and self.inventory is not None and (restock_warehouse or self.inventory.has_ledger(tenant)):
+                r["restocked_into"] = self.inventory.on_returned(tenant, r, restock_warehouse, user)
             r.update(disposition=disposition, status="closed", closed_at=now_iso())
             self._event(r, "closed", user, disposition)
             return self.store.put(tenant, "return", rid, r)

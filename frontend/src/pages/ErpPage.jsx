@@ -6,6 +6,14 @@ import { Field, Input, buttonCls, ghostCls, money, num, when } from "../componen
 const EMPTY_ITEM = { sku: "", name: "", brand: "", category: "", gtin: "", cost: "", price: "", currency: "EUR", supplier_id: "", supplier_sku: "" };
 const EMPTY_SUPPLIER = { name: "", email: "", edi_connection_id: "", lead_time_days: 14, currency: "EUR" };
 
+const ITEM_FIELDS = [...Object.keys(EMPTY_ITEM), "description", "attributes", "images", "components"];
+// "YM-6 x1, YB-CORK x2" <-> [{sku, quantity}]
+export const parseKit = (text) => (text || "").split(",").map((p) => p.trim()).filter(Boolean).map((p) => {
+  const m = p.match(/^(.+?)\s*[x×*]\s*([\d.]+)$/i);
+  return m ? { sku: m[1].trim(), quantity: Number(m[2]) } : { sku: p, quantity: 1 };
+});
+export const formatKit = (comps) => (comps || []).map((c) => `${c.sku} x${c.quantity}`).join(", ");
+
 function clean(obj) {
   return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== "" && v !== undefined && v !== null));
 }
@@ -53,7 +61,8 @@ export default function ErpPage({ page, role }) {
   };
 
   const saveItem = () => act(async () => {
-    const body = clean({ ...item, cost: num(item.cost), price: num(item.price) });
+    const picked = Object.fromEntries(ITEM_FIELDS.filter((k) => k in item).map((k) => [k, item[k]]));
+    const body = clean({ ...picked, cost: num(item.cost), price: num(item.price), components: item.kit === undefined ? undefined : parseKit(item.kit) });
     await api.saveItem(body);
     setItem(null);
   }, "Item saved.");
@@ -95,6 +104,9 @@ export default function ErpPage({ page, role }) {
                   {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select>
               </Field>
+              <Field label="Kit components (SKU x qty, …)" hint="Leave empty for a normal item">
+                <Input testId="erp-item-kit" value={item.kit} onChange={(v) => setItem((x) => ({ ...x, kit: v }))} placeholder="YM-6 x1, YB-CORK x1" />
+              </Field>
               <div className="col-span-full flex gap-2">
                 <button className={buttonCls} data-testid="erp-item-save" onClick={saveItem}>Save item</button>
                 <button className="text-xs text-slate-400" onClick={() => setItem(null)}>Cancel</button>
@@ -105,8 +117,9 @@ export default function ErpPage({ page, role }) {
             columns={[
               { key: "sku", label: "SKU", render: (i) => (canWrite
                 ? <button className="font-mono text-indigo-300 hover:underline" onClick={() => setItem({ ...EMPTY_ITEM, ...i, cost: i.cost ?? "", price: i.price ?? "",
-                  gtin: i.gtin || "", supplier_id: i.supplier_id || "" })}>{i.sku}</button> : <span className="font-mono">{i.sku}</span>) },
-              { key: "name", label: "Name" },
+                  gtin: i.gtin || "", supplier_id: i.supplier_id || "", kit: formatKit(i.components) })}>{i.sku}</button> : <span className="font-mono">{i.sku}</span>) },
+              { key: "name", label: "Name", render: (i) => (i.components && i.components.length
+                ? <span>{i.name} <span className="text-[10px] text-sky-300" title={formatKit(i.components)}>kit</span></span> : i.name) },
               { key: "gtin", label: "GTIN" },
               { key: "cost", label: "Cost", right: true, render: (i) => (i.cost === null || i.cost === undefined ? "—" : money(i.cost, i.currency)) },
               { key: "price", label: "Price", right: true, render: (i) => (i.price === null || i.price === undefined ? "—" : money(i.price, i.currency)) },

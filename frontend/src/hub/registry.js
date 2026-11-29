@@ -13,7 +13,7 @@ export const PRODUCT_UI = {
   purchasing: { icon: Truck, tone: "bg-teal-600", pages: [{ id: "overview", label: "Overview" }, 
     { id: "reorder", label: "Reorder suggestions" }, { id: "orders", label: "Purchase orders" },
     { id: "suppliers", label: "Supplier scorecards" }] },
-  erp: { icon: Factory, tone: "bg-stone-600", pages: [{ id: "overview", label: "Overview" }, { id: "items", label: "Items" }, { id: "suppliers", label: "Suppliers" },
+  erp: { icon: Factory, tone: "bg-stone-600", pages: [{ id: "overview", label: "Overview" }, { id: "items", label: "Items" }, { id: "stock", label: "Stock" }, { id: "moves", label: "Movements" }, { id: "suppliers", label: "Suppliers" },
     { id: "receipts", label: "Goods receipts" }] },
   channels: { icon: Plug, tone: "bg-amber-600", pages: [{ id: "connections", label: "Channels", nav: "channels" }, { id: "overview", label: "Status" }] },
   orders: { icon: ShoppingCart, tone: "bg-orange-600", pages: [{ id: "overview", label: "Overview" }, { id: "inbox", label: "Order inbox" },
