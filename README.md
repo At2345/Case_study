@@ -8,8 +8,8 @@ Python 3.9+ and Node 18+ (Docker is not required).
 
 ```powershell
 pip install -r backend/requirements.txt
-python -m pytest                                         # 144 backend tests
-cd frontend; npm install; npm test; cd ..                # 17 frontend tests
+python -m pytest                                         # 361 backend tests
+cd frontend; npm install; npm test; cd ..                # 133 frontend tests
 ```
 
 ### 1. Build the cycle artifacts (writes to `reports/`)
@@ -52,6 +52,32 @@ After changing the triage artifacts, restart the server or call `POST /api/v1/ad
 cd frontend
 npm run dev        # http://localhost:5173 (set VITE_API_URL if the API is not on :8000)
 ```
+
+### Trading Hub (products and app launcher)
+
+The app is one **Trading Hub** with separate products, opened from the grid button (app launcher) in the
+header; each product has its own URL (`/<product>/<page>`, old tab links redirect). The ✦ button opens the
+operations agent from any product. Admins switch products on or off per company under **Admin → Products**;
+the API then answers `403` for that product's endpoints (`backend/app/hub/products.py`).
+
+| Product | What it does | API |
+|---|---|---|
+| S&OP Planning | Forecast workbench, scenarios, supply risk, co-pilot | `/api/v1/...` (existing) |
+| BI | Dashboards | `/api/v1/bi` |
+| Purchasing | Reorder suggestions (sales velocity × (lead + safety + cover days) − stock − open POs), POs from suggestions, supplier scorecards | `/api/v1/commerce/reorder`, `/purchase-orders` |
+| ERP | Item master (GTIN check), suppliers, POs by EDI 850 or manually, goods receipts (855/856/810 update POs) | `/api/v1/commerce/items`, `/suppliers`, `/receipts` |
+| Channels | Shopify, WooCommerce, Amazon (read), eBay, Mirakl, EDI | `/api/v1/channels` |
+| Orders & Fulfilment | Unified order inbox, routing rules to own or 3PL warehouses (webhook booking), auto-route, ship, cancel | `/api/v1/commerce/orders`, `/warehouses`, `/routing` |
+| Pricing | Rules with fee-aware margin floors, proposals, publish to channels, cross-channel consistency | `/api/v1/commerce/pricing` |
+| Catalogue | Listing completeness per channel, GTIN, description drafts (local AI or template) | `/api/v1/commerce/catalogue` |
+| CRM & Service | Customers across channels, GDPR erasure, service inbox with drafted replies | `/api/v1/commerce/customers`, `/cases` |
+| Returns | Grade A–D, dispositions without destruction (ESPR), restock to a channel, return rates | `/api/v1/commerce/returns` |
+| Profit | Contribution per SKU/channel after fees, landed cost and refunds | `/api/v1/commerce/profit` |
+| Overstock cover, Automate, Audit, Operations, Admin | As described below | |
+
+Commerce data lives in SQLite (`var/commerce/commerce.db`). Description and reply drafts use only a local
+Ollama model (`OLLAMA_MODEL`); without one, templates are used. Drafts are never published or sent until a
+user approves them; approved replies can go to an optional webhook (e.g. an n8n flow) set by an admin.
 
 ### Workflow automation (playbooks)
 
