@@ -25,6 +25,9 @@ import OrdersPage from "./pages/OrdersPage";
 import PricingPage from "./pages/PricingPage";
 import PurchasingPage from "./pages/PurchasingPage";
 import ProfitPage from "./pages/ProfitPage";
+import CataloguePage from "./pages/CataloguePage";
+import ReturnsPage from "./pages/ReturnsPage";
+import ServicePage from "./pages/ServicePage";
 
 // React Flow is large; load the editor only when the Workflows tab is opened.
 const WorkflowsPage = lazy(() => import("./pages/WorkflowsPage"));
@@ -223,11 +226,13 @@ export default function App() {
       {at === "cover/quotes" && <CoverPage role={user.role} />}
       {at === "channels/connections" && <ChannelsPage role={user.role} />}
       {route.product === "erp" && <ErpPage key={route.page} page={route.page} role={user.role} />}
-      {route.product === "crm" && <CrmPage page={route.page} role={user.role} />}
+      {route.product === "crm" && <CrmPage page={route.page} role={user.role} extra={route.page === "service" ? <ServicePage role={user.role} /> : null} />}
       {route.product === "orders" && <OrdersPage key={route.page} page={route.page} role={user.role} />}
       {route.product === "pricing" && <PricingPage key={route.page} page={route.page} role={user.role} />}
       {route.product === "purchasing" && <PurchasingPage key={route.page} page={route.page} role={user.role} />}
       {route.product === "profit" && <ProfitPage />}
+      {route.product === "catalogue" && <CataloguePage role={user.role} />}
+      {route.product === "returns" && <ReturnsPage role={user.role} />}
       {at === "admin/integrations" && isAdmin && <IntegrationsPage />}
       {at === "admin/products" && isAdmin && <HubProductsPage onChanged={() => api.hubProducts()
         .then((r) => setProducts(r.products.filter((p) => BUILT.has(p.id))))} />}

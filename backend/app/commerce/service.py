@@ -2,19 +2,23 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable, Optional
 
+from app.commerce.catalogue import Catalogue
 from app.commerce.crm import Crm
 from app.commerce.erp import Erp
 from app.commerce.orders import Orders
 from app.commerce.pricing import Pricing
 from app.commerce.profit import Profit
 from app.commerce.purchasing import Purchasing
+from app.commerce.returns import Returns
 from app.commerce.store import CommerceStore
+from app.commerce.support import Support
 
 
 class Commerce:
-    def __init__(self, path: Path, hub: Any = None) -> None:
+    def __init__(self, path: Path, hub: Any = None, llm_factory: Optional[Callable[[], Any]] = None) -> None:
+        llm_factory = llm_factory or (lambda: None)  # local model only (Ollama); None -> templates
         self.store = CommerceStore(path)
         self.hub = hub
         self.erp = Erp(self.store, hub)
@@ -23,6 +27,14 @@ class Commerce:
         self.pricing = Pricing(self.store, hub)
         self.purchasing = Purchasing(self.store, hub, self.erp)
         self.profit = Profit(self.store, hub, self.pricing)
+        self.catalogue = Catalogue(self.store, hub, llm_factory)
+        self.returns = Returns(self.store, hub)
+        self.support = Support(self.store, self.orders, self.returns, llm_factory, deliver=_deliver)
         if hub is not None:
             hub.listeners.append(self.erp.on_channel_event)  # EDI acks, ship notices, invoices update POs
             hub.listeners.append(self.orders.on_channel_event)  # optional auto-routing of new orders
+
+
+def _deliver(url: str, body: dict, idempotency_key: str) -> Any:
+    from app.workflows import webhooks
+    return webhooks.post_json(url, body, idempotency_key=idempotency_key)

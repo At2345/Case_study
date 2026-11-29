@@ -216,5 +216,84 @@ def register(app: FastAPI, ctx: Dict[str, Any]) -> None:
                user=Depends(require(*all_roles))):
         return call(c.profit.margins, tenant(user), days, group_by)
 
+    # ------------------------------------------------------------------ catalogue
+    @app.get("/api/v1/commerce/catalogue")
+    def catalogue(q: Optional[str] = Query(None, max_length=80), user=Depends(require(*all_roles))):
+        return {"products": c.catalogue.products(tenant(user), q)}
+
+    @app.post("/api/v1/commerce/catalogue/{sku:path}/draft-description")
+    async def draft_description(sku: str, body: Optional[Dict[str, Any]] = None, user=Depends(require(*write_roles))):
+        """Draft only; the local model may take a while, so it runs off the event loop."""
+        lang = str((body or {}).get("language") or "en")[:12]
+        return await run_in_threadpool(call, c.catalogue.draft_description, tenant(user), sku, lang)
+
+    @app.put("/api/v1/commerce/catalogue/{sku:path}/description")
+    def save_description(sku: str, body: Dict[str, Any], user=Depends(require(*write_roles))):
+        return call(c.catalogue.save_description, tenant(user), sku, str(body.get("text") or ""))
+
+    # ------------------------------------------------------------------ returns
+    @app.get("/api/v1/commerce/returns")
+    def returns(status: Optional[str] = Query(None, pattern="^(received|graded|closed)$"), user=Depends(require(*all_roles))):
+        return {"returns": c.returns.list(tenant(user), status)}
+
+    @app.post("/api/v1/commerce/returns", status_code=201)
+    def register_return(body: Dict[str, Any], user=Depends(require(*write_roles))):
+        return call(c.returns.register, tenant(user), body, user["username"])
+
+    @app.get("/api/v1/commerce/returns-summary")
+    def returns_summary(days: int = Query(90, ge=1, le=730), user=Depends(require(*all_roles))):
+        return c.returns.summary(tenant(user), days)
+
+    @app.post("/api/v1/commerce/returns/{rid}/grade")
+    def grade_return(rid: str, body: Dict[str, Any], user=Depends(require(*write_roles))):
+        return call(c.returns.grade, tenant(user), rid, str(body.get("grade") or ""), user["username"])
+
+    @app.post("/api/v1/commerce/returns/{rid}/close")
+    async def close_return(rid: str, body: Optional[Dict[str, Any]] = None, user=Depends(require(*write_roles))):
+        b = body or {}
+        return await run_in_threadpool(call, c.returns.close, tenant(user), rid, user["username"], b.get("disposition"),
+                                       b.get("restock_connection"))
+
+    # ------------------------------------------------------------------ service inbox (CRM)
+    @app.get("/api/v1/commerce/cases")
+    def cases(status: Optional[str] = Query(None, pattern="^(open|waiting|closed)$"), user=Depends(require(*all_roles))):
+        rows = c.support.cases(tenant(user), status)
+        if user["role"] == "auditor":
+            rows = [{**r, "customer_email": mask_email(r.get("customer_email")),
+                     "customer_key": mask_email(r["customer_key"]) if "@" in (r.get("customer_key") or "") else r.get("customer_key")}
+                    for r in rows]
+        return {"cases": rows}
+
+    @app.post("/api/v1/commerce/cases", status_code=201)
+    def open_case(body: Dict[str, Any], user=Depends(require(*write_roles))):
+        return call(c.support.open, tenant(user), body, user["username"])
+
+    @app.get("/api/v1/commerce/cases-settings")
+    def case_settings(user=Depends(require(*all_roles))):
+        return c.support.settings(tenant(user))
+
+    @app.put("/api/v1/commerce/cases-settings")
+    def save_case_settings(body: Dict[str, Any], user=Depends(require(admin))):
+        return call(c.support.save_settings, tenant(user), body)
+
+    @app.post("/api/v1/commerce/cases/{cid}/messages")
+    def case_message(cid: str, body: Dict[str, Any], user=Depends(require(*write_roles))):
+        return call(c.support.add_message, tenant(user), cid, str(body.get("text") or ""))
+
+    @app.post("/api/v1/commerce/cases/{cid}/draft")
+    async def draft_reply(cid: str, user=Depends(require(*write_roles))):
+        return await run_in_threadpool(call, c.support.draft_reply, tenant(user), cid)
+
+    @app.post("/api/v1/commerce/cases/{cid}/reply")
+    async def reply_case(cid: str, body: Dict[str, Any], user=Depends(require(*write_roles))):
+        text = str(body.get("text") or "").strip()
+        if not text:
+            raise HTTPException(status_code=422, detail="reply text is empty")
+        return await run_in_threadpool(call, c.support.reply, tenant(user), cid, text, user["username"])
+
+    @app.post("/api/v1/commerce/cases/{cid}/close")
+    def close_case(cid: str, user=Depends(require(*write_roles))):
+        return call(c.support.close, tenant(user), cid, user["username"])
+
     for extra in ctx.get("extensions", []):  # later products add their routes here
         extra(app, ctx, tenant, call, masked)
