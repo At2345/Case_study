@@ -7,6 +7,7 @@ vi.mock("../services/api", () => ({ api: {
   catalogue: vi.fn(), draftDescription: vi.fn(), saveDescription: vi.fn(),
   returns: vi.fn(), returnsSummary: vi.fn(), registerReturn: vi.fn(), gradeReturn: vi.fn(), closeReturn: vi.fn(), channelConnections: vi.fn(),
   cases: vi.fn(), openCase: vi.fn(), draftCaseReply: vi.fn(), replyCase: vi.fn(), closeCase: vi.fn(),
+  caseMacros: vi.fn(() => Promise.resolve({ macros: [], placeholders: [] })), applyCaseMacro: vi.fn(), caseAction: vi.fn(),
 } }));
 import { api } from "../services/api";
 import CataloguePage from "./CataloguePage";

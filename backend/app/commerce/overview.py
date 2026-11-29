@@ -185,15 +185,19 @@ class Overview:
         }
 
     def _crm(self, tenant: str) -> Dict[str, Any]:
-        customers = self.c.crm.customers(tenant, limit=100_000)
+        customers = self.c.insights.scored(tenant)
         repeat = [x for x in customers if x.get("orders", 0) > 1]
         cases = self.c.support.cases(tenant)
         open_ = [k for k in cases if k["status"] == "open"]
+        valuable_at_risk = [x for x in customers if x["churn_risk"] == "high" and x["segment"] in ("Can't lose them", "At risk", "Loyal", "Champions")]
+        breached = [k for k in cases if (k.get("sla") or {}).get("first_response_breached")]
         return {
             "kpis": [kpi("Customers", len(customers)), kpi("Repeat customers", f"{len(repeat) / len(customers):.0%}" if customers else "—"),
-                     kpi("Open cases", len(open_), tone="amber" if open_ else ""),
-                     kpi("Waiting for customer", sum(1 for k in cases if k["status"] == "waiting"))],
-            "todos": [todo("Open service cases", len(open_), "/crm/service", "sky")],
+                     kpi("Expected value, next 12 months", money(sum(x["clv_12m"] for x in customers))),
+                     kpi("Open cases", len(open_), tone="amber" if open_ else "")],
+            "todos": [todo("Cases past the first-response target", len(breached), "/crm/service", "rose"),
+                      todo("Open service cases", len(open_), "/crm/service", "sky"),
+                      todo("Valuable customers at high churn risk", len(valuable_at_risk), "/crm/segments", "rose")],
             "activity": [{"at": k["updated_at"], "text": f"Case: {k['subject']} ({k['status']})", "link": "/crm/service"} for k in cases[:8]],
             "steps": [step("Sync orders with customer data from a channel", customers, "/channels/connections"),
                       step("Open the service inbox", cases, "/crm/service")],
@@ -211,11 +215,15 @@ class Overview:
             "kpis": [kpi("Returns, last 30 days", summary["count"]),
                      kpi("Return rate (returned SKUs)", f"{returned / sold:.1%}" if sold else "—"),
                      kpi("Top reason", top), kpi("Waiting", len(received) + len(graded))],
-            "todos": [todo("Returns to grade", len(received), "/returns/register"),
+            "todos": [todo("Portal returns on their way (mark received when they arrive)",
+                           sum(1 for r in rows if r["status"] == "requested"), "/returns/register", "sky"),
+                      todo("Returns to grade", len(received), "/returns/register"),
                       todo("Graded returns to close", len(graded), "/returns/register", "sky")],
             "activity": [{"at": r["updated_at"], "text": f"{r['sku']} × {r['quantity']}: {r['status']}", "link": "/returns/register"}
                          for r in rows[:8]],
-            "steps": [step("Register the first return", rows, "/returns/register")],
+            "steps": [step("Register the first return", rows, "/returns/register"),
+                      step("Switch on the customer return portal", (self.c.store.find(tenant, "setting", "return_policy") or {}).get("enabled"),
+                           "/returns/portal")],
         }
 
     def _profit(self, tenant: str) -> Dict[str, Any]:

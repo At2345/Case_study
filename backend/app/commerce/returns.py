@@ -41,14 +41,24 @@ class Returns:
     def _event(self, r: Dict[str, Any], event: str, user: str, detail: Any = None) -> None:
         r.setdefault("timeline", []).append({"at": now_iso(), "event": event, "by": user, "detail": detail})
 
-    def register(self, tenant: str, data: Dict[str, Any], user: str) -> Dict[str, Any]:
+    def register(self, tenant: str, data: Dict[str, Any], user: str, status: str = "received") -> Dict[str, Any]:
         r = ReturnIn.model_validate(data).model_dump()
         if r["order_key"] and not r["connection_id"]:
             r["connection_id"] = r["order_key"].split(":", 1)[0]
         rid = new_id()
-        r.update(id=rid, status="received", grade=None, disposition=None)
-        self._event(r, "received", user, r["reason"])
+        r.update(id=rid, status=status, grade=None, disposition=None)
+        self._event(r, status, user, r["reason"])
         return self.store.put(tenant, "return", rid, r)
+
+    def receive(self, tenant: str, rid: str, user: str) -> Dict[str, Any]:
+        """A requested (portal) return arrived at the warehouse."""
+        with self.store.lock:
+            r = self.store.get(tenant, "return", rid)
+            if r["status"] != "requested":
+                raise ValueError(f"only requested returns can be marked received (this one is {r['status']})")
+            r["status"] = "received"
+            self._event(r, "received", user, r.get("rma"))
+            return self.store.put(tenant, "return", rid, r)
 
     def list(self, tenant: str, status: Optional[str] = None) -> List[Dict[str, Any]]:
         return self.store.list(tenant, "return", (lambda d: d["status"] == status) if status else None)
@@ -60,6 +70,8 @@ class Returns:
             r = self.store.get(tenant, "return", rid)
             if r["status"] == "closed":
                 raise ValueError("return is already closed")
+            if r["status"] == "requested":
+                raise ValueError("the parcel has not arrived yet; mark it received first")
             suggestion = SUGGESTED[grade]
             if grade == "D" and not (self.store.find(tenant, "item", r["sku"]) or {}).get("supplier_id"):
                 suggestion = "recycle"

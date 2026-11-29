@@ -8,6 +8,7 @@ from app.commerce.catalogue import Catalogue
 from app.commerce.crm import Crm
 from app.commerce.demand import Demand
 from app.commerce.erp import Erp
+from app.commerce.insights import CustomerInsights
 from app.commerce.inventory import Inventory
 from app.commerce.orders import Orders
 from app.commerce.pricing import Pricing
@@ -25,6 +26,7 @@ class Commerce:
         self.hub = hub
         self.erp = Erp(self.store, hub)
         self.crm = Crm(self.store, hub)
+        self.insights = CustomerInsights(self.store, self.crm, hub)
         self.orders = Orders(self.store, hub)
         self.pricing = Pricing(self.store, hub)
         self.purchasing = Purchasing(self.store, hub, self.erp)

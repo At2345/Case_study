@@ -3,13 +3,14 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
-from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, ValidationError
 
 from app.bi.tenancy import DEFAULT_TENANT
 from app.channels.base import ChannelError
 from app.commerce.crm import mask_email
+from app.commerce.support import PLACEHOLDERS
 from app.models.enums import Role
 
 
@@ -118,11 +119,33 @@ def register(app: FastAPI, ctx: Dict[str, Any]) -> None:
     def customers(q: Optional[str] = Query(None, max_length=120), user=Depends(require(*all_roles))):
         return {"customers": [masked(user, r) for r in c.crm.customers(tenant(user), q)]}
 
+    @app.get("/api/v1/commerce/customers-scored")
+    async def customers_scored(segment: Optional[str] = Query(None, max_length=40), q: Optional[str] = Query(None, max_length=120),
+                               user=Depends(require(*all_roles))):
+        """Customers with RFM scores, segment, churn risk and expected 12-month value."""
+        rows = await run_in_threadpool(c.insights.scored, tenant(user))
+        needle = (q or "").lower()
+        rows = [r for r in rows if (not segment or r["segment"] == segment)
+                and (not needle or needle in r["key"] or needle in (r.get("name") or "").lower())]
+        rows.sort(key=lambda r: -r["clv_12m"])
+        return {"customers": [masked(user, r) for r in rows[:2000]]}
+
+    @app.get("/api/v1/commerce/customers-segments")
+    async def customer_segments(user=Depends(require(*all_roles))):
+        return await run_in_threadpool(c.insights.segments, tenant(user))
+
+    @app.put("/api/v1/commerce/customers/{key:path}/profile")
+    def customer_profile(key: str, body: Dict[str, Any], user=Depends(require(*write_roles))):
+        tags = body.get("tags") or []
+        if not isinstance(tags, list):
+            raise HTTPException(status_code=422, detail="tags must be a list")
+        return call(c.insights.save_profile, tenant(user), key, tags, body.get("note"), user["username"])
+
     @app.get("/api/v1/commerce/customers/{key:path}")
     def customer(key: str, user=Depends(require(*all_roles))):
         if user["role"] == "auditor" and "@" in key:
             raise HTTPException(status_code=403, detail="auditors cannot look customers up by e-mail")
-        return masked(user, call(c.crm.customer, tenant(user), key))
+        return masked(user, call(c.insights.detail, tenant(user), key))
 
     @app.delete("/api/v1/commerce/customers/{key:path}")
     def erase_customer(key: str, user=Depends(require(admin))):
@@ -271,7 +294,7 @@ def register(app: FastAPI, ctx: Dict[str, Any]) -> None:
 
     # ------------------------------------------------------------------ returns
     @app.get("/api/v1/commerce/returns")
-    def returns(status: Optional[str] = Query(None, pattern="^(received|graded|closed)$"), user=Depends(require(*all_roles))):
+    def returns(status: Optional[str] = Query(None, pattern="^(requested|received|graded|closed)$"), user=Depends(require(*all_roles))):
         return {"returns": c.returns.list(tenant(user), status)}
 
     @app.post("/api/v1/commerce/returns", status_code=201)
@@ -281,6 +304,66 @@ def register(app: FastAPI, ctx: Dict[str, Any]) -> None:
     @app.get("/api/v1/commerce/returns-summary")
     def returns_summary(days: int = Query(90, ge=1, le=730), user=Depends(require(*all_roles))):
         return c.returns.summary(tenant(user), days)
+
+    @app.post("/api/v1/commerce/returns/{rid}/receive")
+    def receive_return(rid: str, user=Depends(require(*write_roles))):
+        return call(c.returns.receive, tenant(user), rid, user["username"])
+
+    # return portal: policy (admin) and the public pages customers use
+    from app.commerce.portal import ReturnPortal
+    portal = ReturnPortal(c)
+    hits: Dict[str, List[float]] = {}
+
+    def throttle(request: Request, limit: int = 20) -> None:
+        import time
+        ip = request.client.host if request.client else "?"
+        now = time.monotonic()
+        recent = [t for t in hits.get(ip, []) if now - t < 60]
+        if len(recent) >= limit:
+            raise HTTPException(status_code=429, detail="Too many attempts; please wait a minute.")
+        hits[ip] = recent + [now]
+        if len(hits) > 10_000:
+            hits.clear()
+
+    def portal_call(token: str, fn, *args):
+        tenant_id, _ = call(portal.tenant_for, token)
+        settings = getattr(app.state, "hub_settings", None)
+        if settings is not None and "returns" in settings.disabled(tenant_id):
+            raise HTTPException(status_code=404, detail="unknown return portal")
+        return call(fn, token, *args)
+
+    @app.get("/api/v1/commerce/returns-policy")
+    def return_policy(user=Depends(require(*all_roles))):
+        p = portal.policy(tenant(user))
+        return p if user["role"] == "admin" else {k: v for k, v in p.items() if k != "token"}
+
+    @app.put("/api/v1/commerce/returns-policy")
+    def save_return_policy(body: Dict[str, Any], user=Depends(require(admin))):
+        return call(portal.save_policy, tenant(user), body)
+
+    @app.post("/api/v1/commerce/returns-policy/rotate")
+    def rotate_return_portal(user=Depends(require(admin))):
+        """New portal link; the old one stops working."""
+        return portal.rotate(tenant(user))
+
+    @app.get("/api/v1/public/returns/{token}")
+    def portal_info(token: str, request: Request):
+        throttle(request, 60)
+        return portal_call(token, portal.info)
+
+    @app.post("/api/v1/public/returns/{token}/lookup")
+    def portal_lookup(token: str, body: Dict[str, Any], request: Request):
+        throttle(request)
+        return portal_call(token, portal.lookup, str(body.get("order_number") or "")[:60], str(body.get("email") or "")[:200])
+
+    @app.post("/api/v1/public/returns/{token}/request", status_code=201)
+    def portal_request(token: str, body: Dict[str, Any], request: Request):
+        throttle(request)
+        lines = body.get("lines") or []
+        if not isinstance(lines, list) or len(lines) > 50:
+            raise HTTPException(status_code=422, detail="lines must list up to 50 items")
+        return portal_call(token, portal.request, str(body.get("order_number") or "")[:60], str(body.get("email") or "")[:200],
+                           lines, str(body.get("resolution") or ""), body.get("exchange_sku"), body.get("comment"))
 
     @app.post("/api/v1/commerce/returns/{rid}/grade")
     def grade_return(rid: str, body: Dict[str, Any], user=Depends(require(*write_roles))):
@@ -313,6 +396,30 @@ def register(app: FastAPI, ctx: Dict[str, Any]) -> None:
     @app.put("/api/v1/commerce/cases-settings")
     def save_case_settings(body: Dict[str, Any], user=Depends(require(admin))):
         return call(c.support.save_settings, tenant(user), body)
+
+    @app.get("/api/v1/commerce/cases-macros")
+    def case_macros(user=Depends(require(*all_roles))):
+        return {"macros": c.support.macros(tenant(user)), "placeholders": list(PLACEHOLDERS)}
+
+    @app.post("/api/v1/commerce/cases-macros", status_code=201)
+    def save_case_macro(body: Dict[str, Any], user=Depends(require(*write_roles))):
+        return call(c.support.save_macro, tenant(user), body)
+
+    @app.delete("/api/v1/commerce/cases-macros/{mid}")
+    def delete_case_macro(mid: str, user=Depends(require(*write_roles))):
+        if not c.store.delete(tenant(user), "macro", mid):
+            raise HTTPException(status_code=404, detail=f"macro {mid} not found")
+        return {"deleted": mid}
+
+    @app.post("/api/v1/commerce/cases/{cid}/macro/{mid}")
+    def apply_case_macro(cid: str, mid: str, user=Depends(require(*write_roles))):
+        """Fill a saved reply with the case's order details (not sent: the user reviews and approves it)."""
+        return call(c.support.render_macro, tenant(user), cid, mid)
+
+    @app.post("/api/v1/commerce/cases/{cid}/action")
+    async def case_action(cid: str, body: Dict[str, Any], user=Depends(require(*write_roles))):
+        return await run_in_threadpool(call, c.support.action, tenant(user), cid, str(body.get("action") or ""), user["username"],
+                                       body.get("sku"))
 
     @app.post("/api/v1/commerce/cases/{cid}/messages")
     def case_message(cid: str, body: Dict[str, Any], user=Depends(require(*write_roles))):

@@ -15,9 +15,21 @@ export default function CrmPage({ role, page, extra }) {
   const load = useCallback(() => api.customers(q || undefined).then((r) => setRows(r.customers)).catch((e) => setError(e.message)), [q]);
   useEffect(() => { if (page === "customers") load(); }, [load, page]);
 
+  const [tags, setTags] = useState("");
+  const saveTags = async () => {
+    try {
+      await api.saveCustomerProfile(detail.key, { tags: tags.split(",").map((t) => t.trim()).filter(Boolean), note: detail.note || null });
+      setDetail(await api.customer(detail.key));
+    } catch (e) {
+      setError(e.message);
+    }
+  };
+
   const open = async (key) => {
     try {
-      setDetail(await api.customer(key));
+      const d = await api.customer(key);
+      setTags((d.tags || []).join(", "));
+      setDetail(d);
     } catch (e) {
       setError(e.message);
     }
@@ -58,14 +70,38 @@ export default function CrmPage({ role, page, extra }) {
           {detail && (
             <div className="space-y-3 text-xs">
               <div className="text-slate-300">{detail.email || "no e-mail"} · {detail.countries.join(", ") || "—"} · {detail.orders} orders · {revenue(detail.revenue)}</div>
-              <ul className="space-y-1">
-                {detail.orders_list.map((o) => (
-                  <li key={`${o.connection_id}:${o.external_id}`} className="text-slate-300">
-                    {when(o.created_at)} · order {o.external_id} · {o.status} · {money(o.total, o.currency || "EUR")}
-                  </li>
-                ))}
-              </ul>
-              {detail.cases && detail.cases.length > 0 && <div className="text-slate-400">{detail.cases.length} service case(s)</div>}
+              {detail.segment && (
+                <div className="grid grid-cols-2 gap-2" data-testid="crm-insights">
+                  <div className="bg-slate-950 rounded p-2"><div className="text-[10px] text-slate-400">Segment · RFM</div>{detail.segment} · {detail.rfm?.code}</div>
+                  <div className="bg-slate-950 rounded p-2"><div className="text-[10px] text-slate-400">Churn risk</div>{detail.churn_risk}
+                    {detail.next_order_expected ? ` · next order ~${detail.next_order_expected}` : ""}</div>
+                  <div className="bg-slate-950 rounded p-2"><div className="text-[10px] text-slate-400">Expected value, 12 months</div>{money(detail.clv_12m)}</div>
+                  <div className="bg-slate-950 rounded p-2"><div className="text-[10px] text-slate-400">Average order</div>{money(detail.average_order_value)}</div>
+                  <div className="col-span-2 text-slate-400">{detail.advice}</div>
+                </div>
+              )}
+              {role !== "auditor" && (
+                <div className="flex gap-2 items-end">
+                  <div className="flex-1"><Input testId="crm-tags" value={tags} onChange={setTags} placeholder="tags, comma separated" /></div>
+                  <button className="text-indigo-300" data-testid="crm-tags-save" onClick={saveTags}>Save tags</button>
+                </div>
+              )}
+              {detail.timeline && (
+                <ul className="space-y-1 border-t border-slate-800 pt-2" data-testid="crm-timeline">
+                  {detail.timeline.slice(0, 30).map((e, i) => (
+                    <li key={i} className="text-slate-300"><span className="text-slate-500">{when(e.at)}</span> · <span className="text-slate-400">{e.type}</span> · {e.text}</li>
+                  ))}
+                </ul>
+              )}
+              {!detail.timeline && (
+                <ul className="space-y-1">
+                  {detail.orders_list.map((o) => (
+                    <li key={`${o.connection_id}:${o.external_id}`} className="text-slate-300">
+                      {when(o.created_at)} · order {o.external_id} · {o.status} · {money(o.total, o.currency || "EUR")}
+                    </li>
+                  ))}
+                </ul>
+              )}
               {role === "admin" && (
                 <button data-testid="crm-erase" onClick={erase} className="text-rose-300 hover:text-rose-200">Erase this customer (GDPR)</button>
               )}

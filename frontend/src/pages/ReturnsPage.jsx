@@ -90,11 +90,16 @@ export default function ReturnsPage({ role }) {
           columns={[
             { key: "created_at", label: "Received", render: (r) => when(r.created_at) },
             { key: "sku", label: "SKU", render: (r) => `${r.sku} × ${r.quantity}` },
+            { key: "rma", label: "RMA", render: (r) => (r.rma ? `${r.rma}${r.resolution ? ` · ${label(r.resolution)}${r.exchange_sku ? ` → ${r.exchange_sku}` : ""}` : ""}` : "") },
             { key: "reason", label: "Reason", render: (r) => label(r.reason) },
             { key: "grade", label: "Grade", render: (r) => (r.grade ? `${r.grade} · ${GRADES[r.grade]}` : "—") },
             { key: "status", label: "Status", render: (r) => (r.status === "closed" ? `${label(r.disposition)}${r.restocked_to ? " · back on sale" : ""}` : r.status) },
             { key: "x", label: "", render: (r) => {
               if (!canWrite || r.status === "closed") return null;
+              if (r.status === "requested") {
+                return <button className={ghostCls} data-testid={`returns-receive-${r.id}`}
+                  onClick={() => act(() => api.receiveReturn(r.id), "Marked as received; grade it next.")}>Parcel arrived</button>;
+              }
               if (r.status === "received") {
                 return (
                   <div className="flex gap-1 justify-end">

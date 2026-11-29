@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 KINDS = ("item", "supplier", "purchase_order", "receipt", "warehouse", "routing_rule", "fulfilment", "price_rule",
-         "price_state", "return", "case", "setting", "stock_count", "order_rule", "promotion")
+         "price_state", "return", "case", "setting", "stock_count", "order_rule", "promotion", "customer", "macro")
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS docs (
     tenant TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL,
@@ -93,6 +93,13 @@ class CommerceStore:
         self._check(kind)
         with self.lock, closing(self._connect()) as con:
             return con.execute("DELETE FROM docs WHERE tenant=? AND kind=? AND id=?", (tenant, kind, doc_id)).rowcount > 0
+
+    def find_any(self, kind: str, doc_id: str) -> List[Tuple[str, Dict[str, Any]]]:
+        """(tenant, document) for every tenant that has this document (e.g. public portal tokens)."""
+        self._check(kind)
+        with closing(self._connect()) as con:
+            rows = con.execute("SELECT tenant, data FROM docs WHERE kind=? AND id=?", (kind, doc_id)).fetchall()
+        return [(r["tenant"], json.loads(r["data"])) for r in rows]
 
     def put_bulk(self, tenant: str, kind: str, rows: Iterable[Tuple[str, Dict[str, Any], str]]) -> int:
         """Write many (id, data, at) documents in one transaction (bulk loads)."""

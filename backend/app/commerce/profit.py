@@ -72,6 +72,8 @@ class Profit:
                 weekly[week] += revenue
 
         for r in self.store.list(tenant, "return"):
+            if r.get("status") == "requested":
+                continue  # not arrived yet: no refund booked
             if r.get("created_at", "") >= since and r.get("refund_amount"):
                 bucket(r["sku"], r.get("connection_id") or "(manual)")["returns"] += float(r["refund_amount"])
 

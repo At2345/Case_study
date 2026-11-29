@@ -122,11 +122,11 @@ class DemoWorkspace:
 
         # customers (reserved example.com addresses), a few loyal ones buy often
         customers = []
-        for i in range(260):
+        for i in range(2600):
             first, last = rng.choice(FIRST), rng.choice(LAST)
             customers.append({"id": f"cust-{i}", "email": f"{first.lower()}.{last.lower().replace('ü', 'ue').replace('ö', 'oe')}{i}@example.com",
                               "name": f"{first} {last}"})
-        weights = [8 if i < 12 else (3 if i < 50 else 1) for i in range(len(customers))]
+        weights = [20 if i < 60 else (4 if i < 460 else 1) for i in range(len(customers))]  # a few loyal buyers, many one-off
 
         # channels with six months of sales
         connections, total_orders = [], 0
@@ -235,6 +235,19 @@ class DemoWorkspace:
         keep("price_rule", self.c.pricing.save_rule(tenant, {"name": "Pet: list price", "priority": 50, "category": "Pet",
                                                              "strategy": "list", "min_margin_pct": 0.25, "rounding": "99"}))
 
+        # service: saved replies and topic rules (before the demo cases so the rules apply)
+        wismo = keep("macro", self.c.support.save_macro(tenant, {
+            "name": "Where is my order", "topic": "where_is_my_order",
+            "text": "Hello {{customer_first_name}},\n\nyour order {{order_number}} is {{order_status}}. "
+                    "It travels with {{carrier}}, tracking number {{tracking}}.\n\nKind regards\n{{shop_name}}"}))
+        keep("macro", self.c.support.save_macro(tenant, {
+            "name": "Damaged item: ask for a photo", "topic": "damaged", "text": "Hello {{customer_first_name}},\n\nwe are sorry "
+            "about the damaged item from order {{order_number}}. Please reply with a photo and we will send a replacement right away."
+            "\n\nKind regards\n{{shop_name}}"}))
+        self.c.support.save_settings(tenant, {"shop_name": "Demo Living GmbH", "first_response_hours": 24, "resolution_hours": 72,
+                                              "rules": [{"topic": "damaged", "priority": "high", "tags": ["quality"]},
+                                                        {"topic": "where_is_my_order", "priority": "normal", "tags": ["wismo"],
+                                                         "macro_id": wismo["id"]}]})
         # returns and service cases on real demo orders
         recent = [o for cid in connections for o in self.hub.store.orders(tenant, cid, limit=400)
                   if o["status"] != "Canceled" and o.get("customer")]
@@ -260,6 +273,23 @@ class DemoWorkspace:
             if i == 5:
                 case = self.c.support.close(tenant, case["id"], "demo")
             keep("case", self.c.store.put(tenant, "case", case["id"], case, at=(now - timedelta(hours=3 * i + 1)).isoformat()))
+
+        # customer return portal with two requests on their way
+        from app.commerce.portal import ReturnPortal
+        portal = ReturnPortal(self.c)
+        policy = portal.save_policy(tenant, {"enabled": True, "window_days": 30, "non_returnable_categories": [],
+                                             "store_credit_bonus_pct": 0.1, "shop_name": "Demo Living GmbH"})
+        shop_orders = [o for o in self.hub.store.orders(tenant, connections[2], limit=200)
+                       if o.get("customer") and o["status"] != "Canceled"
+                       and (now - datetime.fromisoformat(o["created_at"])).days >= 3]
+        for o, resolution in zip(shop_orders[:2], ("store_credit", "refund")):
+            try:
+                result = portal.request(policy["token"], o["external_id"], o["customer"]["email"],
+                                        [{"sku": o["lines"][0]["sku"], "quantity": 1, "reason": "changed_mind"}], resolution)
+                for r in self.c.store.list(tenant, "return", lambda d, rma=result["rma"]: d.get("rma") == rma):
+                    created.append(("return", r["id"]))
+            except (KeyError, ValueError):
+                pass
 
         self.c.store.put(tenant, "setting", "demo", {"connections": connections, "docs": created, "orders": total_orders,
                                                      "loaded_at": now.isoformat(), "loaded_by": user})
@@ -287,5 +317,6 @@ class DemoWorkspace:
             if routing.get("default_warehouse_id") in demo_wh:
                 routing["default_warehouse_id"] = None
             self.c.store.put(tenant, "setting", "routing", routing)
-        self.c.store.delete(tenant, "setting", "demo")
+        for setting in ("demo", "support", "return_policy"):
+            self.c.store.delete(tenant, "setting", setting)
         return {"removed_documents": removed, "removed_connections": len(doc["connections"])}

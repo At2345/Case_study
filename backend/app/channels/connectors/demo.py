@@ -7,6 +7,7 @@ that has passed since the last sync, so the hub looks alive. Writes (stock, pric
 from __future__ import annotations
 
 import json
+from itertools import accumulate
 import math
 import random
 from datetime import datetime, timedelta, timezone
@@ -63,6 +64,7 @@ class DemoConnector(Connector):
             return 0
         rng = random.Random(f"{self.config.get('seed', 'demo')}:{start.isoformat()}")
         countries = state.get("countries") or ["DE"]
+        cum = list(accumulate(state["customer_weights"])) if state.get("customers") and state.get("customer_weights") else None
         added = 0
         day = start
         while day < until:
@@ -78,8 +80,8 @@ class DemoConnector(Connector):
                 units = min(units, int(stock)) if listing.get("stock_limited", True) else units
                 for _ in range(units):
                     at = day + timedelta(seconds=rng.random() * (step_end - day).total_seconds())
-                    customer = (rng.choices(state["customers"], weights=state.get("customer_weights"))[0]
-                                if state.get("customers") else None)
+                    customer = (rng.choices(state["customers"], cum_weights=cum)[0] if cum
+                                else (rng.choice(state["customers"]) if state.get("customers") else None))
                     qty = 1 if rng.random() < 0.85 else 2
                     qty = min(qty, int(listing.get("stock", qty))) or 1
                     state["seq"] += 1

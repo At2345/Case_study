@@ -8,8 +8,8 @@ Python 3.9+ and Node 18+ (Docker is not required).
 
 ```powershell
 pip install -r backend/requirements.txt
-python -m pytest                                         # 376 backend tests
-cd frontend; npm install; npm test; cd ..                # 152 frontend tests
+python -m pytest                                         # 381 backend tests
+cd frontend; npm install; npm test; cd ..                # 159 frontend tests
 ```
 
 ### 1. Build the cycle artifacts (writes to `reports/`)
@@ -93,6 +93,18 @@ products as items (`POST /api/v1/commerce/items-from-planning`).
 - *Order rules* (Orders): hold, tag or route by country, channel, SKU prefix, value or units; held orders wait
   for release; optional split by warehouse stock; batch route/ship/release; pick lists in bin order and
   printable packing slips (plain HTML, printed from the browser).
+
+**Customer side (Phase D):**
+- *CRM segments*: RFM scores (recency, frequency, monetary, 1-5 by quintile), segments with advice, expected
+  12-month value and churn risk per customer (against the customer's own buying rhythm), tags, and a timeline of
+  orders, cases and returns. GDPR erasure also clears profiles and return references.
+- *Service*: saved replies with order placeholders (`{{order_number}}`, `{{tracking}}`, ...), first-response and
+  resolution targets with overdue flags, topic rules (priority, tags, suggested reply), and "start return" /
+  "cancel order" from a case.
+- *Customer return portal*: a public page (`/portal/returns/<token>`, no login) where customers enter order number
+  and e-mail, pick items and reasons, and choose refund, exchange or store credit (with a bonus). Policy: return
+  window, non-returnable SKUs or categories. Requests arrive with an RMA number as "requested"; mark them
+  received when the parcel arrives. Lookups are rate-limited; rotating the link invalidates the old one.
 
 Commerce data lives in SQLite (`var/commerce/commerce.db`). Description and reply drafts use only a local
 Ollama model (`OLLAMA_MODEL`); without one, templates are used. Drafts are never published or sent until a

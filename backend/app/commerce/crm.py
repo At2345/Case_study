@@ -81,6 +81,10 @@ class Crm:
                     m["text"] = "(erased)"
             self.store.put(tenant, "case", case["id"], case)
             cases += 1
-        if erased == 0 and cases == 0:
+        for r in self.store.list(tenant, "return", lambda d: d.get("customer_key") == key):
+            r["customer_key"] = None
+            self.store.put(tenant, "return", r["id"], r)
+        profile = self.store.delete(tenant, "customer", key)
+        if erased == 0 and cases == 0 and not profile:
             raise KeyError(f"customer {key} not found")
         return {"orders_anonymised": erased, "cases_anonymised": cases}
