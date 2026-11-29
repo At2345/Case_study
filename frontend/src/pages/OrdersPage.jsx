@@ -2,8 +2,10 @@ import React, { useCallback, useEffect, useState } from "react";
 import { api } from "../services/api";
 import { DataTable, ErrorNote, Panel } from "../components/ui";
 import { Field, Input, buttonCls, ghostCls, money, when } from "../components/FormRow";
+import { openPrint, slipsHtml } from "../lib/print";
 
-const TONE = { new: "text-sky-300", routed: "text-amber-300", shipped: "text-emerald-300", cancelled: "text-slate-500" };
+const TONE = { new: "text-sky-300", on_hold: "text-rose-300", routed: "text-amber-300", shipped: "text-emerald-300", cancelled: "text-slate-500" };
+const STATUSES = ["new", "on_hold", "routed", "shipped", "cancelled"];
 
 // Orders & Fulfilment: one inbox for every channel, routing to warehouses and 3PLs.
 export default function OrdersPage({ page, role }) {
@@ -15,6 +17,7 @@ export default function OrdersPage({ page, role }) {
   const [names, setNames] = useState({});
   const [wh, setWh] = useState({ name: "", kind: "own", webhook_url: "" });
   const [ship, setShip] = useState({});
+  const [picked, setPicked] = useState([]);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
 
@@ -23,6 +26,7 @@ export default function OrdersPage({ page, role }) {
       const [o, w, c] = await Promise.all([api.orderInbox(status || undefined), api.warehouses(),
         api.channelConnections().catch(() => ({ connections: [] }))]);
       setOrders(o.orders);
+      setPicked((p) => p.filter((k) => o.orders.some((x) => x.key === k)));
       setWarehouses(w.warehouses);
       setRouting(w.routing);
       setNames(Object.fromEntries(c.connections.map((x) => [x.id, x.name])));
@@ -43,6 +47,18 @@ export default function OrdersPage({ page, role }) {
     }
   };
   const whName = (id) => (warehouses.find((w) => w.id === id) || {}).name || "—";
+  const toggle = (key) => setPicked((p) => (p.includes(key) ? p.filter((k) => k !== key) : [...p, key]));
+  const batch = (action) => act(() => api.batchOrders(picked, action),
+    (r) => `${r.done.length} orders ${action === "ship" ? "shipped" : action === "route" ? "routed" : action === "release" ? "released" : "cancelled"}`
+      + `${r.errors.length ? `, ${r.errors.length} failed (${r.errors[0].error})` : ""}.`);
+  const printSlips = async () => {
+    try {
+      const r = await api.packingSlips(picked);
+      if (!openPrint(slipsHtml(r.slips))) setError("The browser blocked the print window; allow pop-ups for this site.");
+    } catch (e) {
+      setError(e.message);
+    }
+  };
 
   const setRule = (i, patch) => setRouting((r) => ({ ...r, rules: r.rules.map((x, j) => (j === i ? { ...x, ...patch } : x)) }));
 
@@ -53,23 +69,45 @@ export default function OrdersPage({ page, role }) {
       {page === "inbox" && (
         <Panel title="Order inbox" subtitle="Orders from every channel in one place." testId="orders-inbox"
           right={(
-            <select data-testid="orders-status" value={status} onChange={(e) => setStatus(e.target.value)}
-              className="bg-slate-950 border border-slate-700 rounded px-2 py-1 text-xs">
-              <option value="">All</option>{["new", "routed", "shipped", "cancelled"].map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
+            <div className="flex gap-2 items-center">
+              {canWrite && picked.length > 0 && (
+                <span className="flex gap-1 items-center text-xs" data-testid="orders-batch">
+                  <span className="text-slate-400">{picked.length} selected:</span>
+                  <button className={ghostCls} data-testid="orders-batch-route" onClick={() => batch("route")}>Route</button>
+                  <button className={ghostCls} data-testid="orders-batch-release" onClick={() => batch("release")}>Release</button>
+                  <button className={ghostCls} data-testid="orders-batch-ship" onClick={() => batch("ship")}>Mark shipped</button>
+                  <button className={ghostCls} data-testid="orders-batch-slips" onClick={printSlips}>Packing slips</button>
+                </span>
+              )}
+              <select data-testid="orders-status" value={status} onChange={(e) => setStatus(e.target.value)}
+                className="bg-slate-950 border border-slate-700 rounded px-2 py-1 text-xs">
+                <option value="">All</option>{STATUSES.map((s) => <option key={s} value={s}>{s.replace("_", " ")}</option>)}
+              </select>
+            </div>
           )}>
           <DataTable testId="orders-table" csv="orders" rows={orders.map((o) => ({ ...o, id: o.key }))} empty="No orders. They appear when channels sync."
             columns={[
+              ...(canWrite ? [{ key: "pick", label: "", render: (o) => (
+                <input type="checkbox" aria-label={`Select order ${o.external_id}`} data-testid={`orders-select-${o.key}`}
+                  checked={picked.includes(o.key)} onChange={() => toggle(o.key)} />) }] : []),
               { key: "created_at", label: "When", render: (o) => when(o.created_at) },
               { key: "external_id", label: "Order", render: (o) => `${names[o.connection_id] || "channel"} · ${o.external_id}` },
               { key: "customer_name", label: "Customer" },
               { key: "country", label: "Country" },
               { key: "total", label: "Total", right: true, render: (o) => money(o.total, o.currency || "EUR") },
-              { key: "status", label: "Status", render: (o) => <span className={TONE[o.status]}>{o.status}{o.warehouse_id ? ` · ${whName(o.warehouse_id)}` : ""}{o.tracking ? ` · ${o.carrier || ""} ${o.tracking}` : ""}</span> },
-              { key: "actions", label: "", render: (o) => (canWrite && (o.status === "new" || o.status === "routed") ? (
+              { key: "status", label: "Status", render: (o) => (
+                <span className={TONE[o.status]} title={o.hold_reason || ""}>{o.status.replace("_", " ")}{o.warehouse_id ? ` · ${whName(o.warehouse_id)}` : ""}
+                  {o.shipments > 1 ? ` (+${o.shipments - 1} more)` : ""}{o.tracking ? ` · ${o.carrier || ""} ${o.tracking}` : ""}
+                  {o.hold_reason ? <span className="block text-[10px]">{o.hold_reason}</span> : null}</span>) },
+              { key: "tags", label: "Tags", render: (o) => (o.tags || []).map((t) => <span key={t} className="mr-1 px-1 rounded bg-slate-800 text-[10px]">{t}</span>) },
+              { key: "actions", label: "", render: (o) => (canWrite && o.status === "on_hold" ? (
+                <button className={ghostCls} data-testid={`orders-release-${o.key}`}
+                  onClick={() => act(() => api.releaseOrder(o.key), `Order ${o.external_id} released and routed.`)}>Release</button>
+              ) : canWrite && (o.status === "new" || o.status === "routed") ? (
                 <span className="flex gap-1 items-center">
                   {o.status === "new" && <button className={ghostCls} data-testid={`orders-route-${o.key}`}
-                    onClick={() => act(() => api.routeOrder(o.key), (r) => `Order ${o.external_id} routed to ${whName(r.warehouse_id)}.`)}>Route</button>}
+                    onClick={() => act(() => api.routeOrder(o.key), (r) => (r.status === "on_hold" ? `Order ${o.external_id} held: ${r.hold_reason}.`
+                      : `Order ${o.external_id} routed to ${whName(r.warehouse_id)}.`))}>Route</button>}
                   <input className="w-20 bg-slate-950 border border-slate-700 rounded px-1 text-[11px]" placeholder="tracking" aria-label="Tracking"
                     data-testid={`orders-tracking-${o.key}`} value={(ship[o.key] || {}).tracking || ""}
                     onChange={(e) => setShip((s) => ({ ...s, [o.key]: { ...(s[o.key] || {}), tracking: e.target.value } }))} />
@@ -132,6 +170,11 @@ export default function OrdersPage({ page, role }) {
                 <label className="flex items-center gap-2 text-slate-300">
                   <input type="checkbox" data-testid="orders-auto" checked={routing.auto_route} disabled={role !== "admin"}
                     onChange={(e) => setRouting((x) => ({ ...x, auto_route: e.target.checked }))} /> Route new orders automatically
+                </label>
+                <label className="flex items-center gap-2 text-slate-300 col-span-2">
+                  <input type="checkbox" data-testid="orders-split" checked={!!routing.split_by_stock} disabled={role !== "admin"}
+                    onChange={(e) => setRouting((x) => ({ ...x, split_by_stock: e.target.checked }))} />
+                  Use warehouse stock: send each line from a warehouse that has it (split orders when needed)
                 </label>
               </div>
               {role === "admin" && (

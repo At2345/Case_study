@@ -17,7 +17,7 @@ export const PRODUCT_UI = {
   erp: { icon: Factory, tone: "bg-stone-600", pages: [{ id: "overview", label: "Overview" }, { id: "items", label: "Items" }, { id: "stock", label: "Stock" }, { id: "moves", label: "Movements" }, { id: "suppliers", label: "Suppliers" },
     { id: "receipts", label: "Goods receipts" }] },
   channels: { icon: Plug, tone: "bg-amber-600", pages: [{ id: "connections", label: "Channels", nav: "channels" }, { id: "overview", label: "Status" }] },
-  orders: { icon: ShoppingCart, tone: "bg-orange-600", pages: [{ id: "overview", label: "Overview" }, { id: "inbox", label: "Order inbox" },
+  orders: { icon: ShoppingCart, tone: "bg-orange-600", pages: [{ id: "overview", label: "Overview" }, { id: "inbox", label: "Order inbox" }, { id: "rules", label: "Order rules" }, { id: "pick", label: "Pick & pack" },
     { id: "routing", label: "Warehouses & routing" }] },
   pricing: { icon: Tag, tone: "bg-lime-700", pages: [{ id: "overview", label: "Overview" }, { id: "rules", label: "Price rules" }, { id: "consistency", label: "Consistency" }] },
   catalogue: { icon: Boxes, tone: "bg-cyan-700", pages: [{ id: "overview", label: "Overview" }, { id: "products", label: "Products" }] },

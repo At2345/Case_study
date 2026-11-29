@@ -131,7 +131,7 @@ def register(app: FastAPI, ctx: Dict[str, Any]) -> None:
 
     # ------------------------------------------------------------------ orders & fulfilment
     @app.get("/api/v1/commerce/orders")
-    def order_inbox(status: Optional[str] = Query(None, pattern="^(new|routed|shipped|cancelled)$"),
+    def order_inbox(status: Optional[str] = Query(None, pattern="^(new|on_hold|routed|shipped|cancelled)$"),
                     days: int = Query(60, ge=1, le=730), user=Depends(require(*all_roles))):
         return {"orders": c.orders.inbox(tenant(user), status, days)}
 
@@ -148,6 +148,43 @@ def register(app: FastAPI, ctx: Dict[str, Any]) -> None:
     @app.post("/api/v1/commerce/orders/{key:path}/cancel")
     def cancel_order(key: str, user=Depends(require(*write_roles))):
         return call(c.orders.cancel, tenant(user), key, user["username"])
+
+    @app.post("/api/v1/commerce/orders/{key:path}/release")
+    async def release_order(key: str, user=Depends(require(*write_roles))):
+        return await run_in_threadpool(call, c.orders.release, tenant(user), key, user["username"])
+
+    @app.post("/api/v1/commerce/orders-batch")
+    async def batch_orders(body: Dict[str, Any], user=Depends(require(*write_roles))):
+        keys = body.get("keys") or []
+        if not isinstance(keys, list) or not keys or len(keys) > 500:
+            raise HTTPException(status_code=422, detail="keys must list 1 to 500 orders")
+        return await run_in_threadpool(call, c.orders.batch, tenant(user), [str(k) for k in keys], str(body.get("action") or ""),
+                                       user["username"], body.get("carrier"))
+
+    @app.get("/api/v1/commerce/order-rules")
+    def order_rules(user=Depends(require(*all_roles))):
+        return {"rules": c.orders.rules(tenant(user))}
+
+    @app.post("/api/v1/commerce/order-rules", status_code=201)
+    def save_order_rule(body: Dict[str, Any], user=Depends(require(*write_roles))):
+        return call(c.orders.save_rule, tenant(user), body)
+
+    @app.delete("/api/v1/commerce/order-rules/{rid}")
+    def delete_order_rule(rid: str, user=Depends(require(*write_roles))):
+        if not c.store.delete(tenant(user), "order_rule", rid):
+            raise HTTPException(status_code=404, detail=f"order rule {rid} not found")
+        return {"deleted": rid}
+
+    @app.get("/api/v1/commerce/picklist")
+    async def picklist(warehouse_id: str = Query(..., max_length=32), user=Depends(require(*all_roles))):
+        return await run_in_threadpool(call, c.orders.picklist, tenant(user), warehouse_id)
+
+    @app.post("/api/v1/commerce/packing-slips")
+    def packing_slips(body: Dict[str, Any], user=Depends(require(*all_roles))):
+        keys = body.get("keys") or []
+        if not isinstance(keys, list) or not keys:
+            raise HTTPException(status_code=422, detail="keys must list the orders")
+        return {"slips": [masked(user, s) for s in call(c.orders.packing_slips, tenant(user), [str(k) for k in keys])]}
 
     @app.get("/api/v1/commerce/warehouses")
     def warehouses(user=Depends(require(*all_roles))):

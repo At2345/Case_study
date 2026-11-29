@@ -137,14 +137,16 @@ class Overview:
             "kpis": [kpi("New", len(new)), kpi("Routed, not shipped", len(routed)),
                      kpi("Shipped, last 30 days", sum(1 for o in inbox if o["status"] == "shipped")),
                      kpi("Order to ship", f"{sum(hours) / len(hours):.0f} h" if hours else "—", "average, last 30 days")],
-            "todos": [todo("New orders older than 24 hours", len(stale), "/orders/inbox", "rose"),
+            "todos": [todo("Orders on hold", sum(1 for o in inbox if o["status"] == "on_hold"), "/orders/inbox", "rose"),
+                      todo("New orders older than 24 hours", len(stale), "/orders/inbox", "rose"),
                       todo("New orders to route", len(new), "/orders/inbox", "sky"),
                       todo("Routed more than 48 hours ago and not shipped", len(late_routed), "/orders/inbox", "rose")],
             "activity": [{"at": o["created_at"], "text": f"Order {o['external_id']} · {o['total']} {o['currency']} · {o['country']}",
                           "link": "/orders/inbox"} for o in inbox[:8]],
             "steps": [step("Add a warehouse (own or 3PL)", warehouses, "/orders/routing"),
                       step("Set routing rules or a default warehouse", routing.get("rules") or routing.get("default_warehouse_id"), "/orders/routing"),
-                      step("Route and ship the first order", fulfilments, "/orders/inbox")],
+                      step("Route and ship the first order", fulfilments, "/orders/inbox"),
+                      step("Add an order rule (hold, tag or route)", self.c.store.list(tenant, "order_rule", limit=1), "/orders/rules")],
         }
 
     def _pricing(self, tenant: str) -> Dict[str, Any]:

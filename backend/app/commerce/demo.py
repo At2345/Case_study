@@ -155,7 +155,10 @@ class DemoWorkspace:
         own = keep("warehouse", self.c.orders.save_warehouse(tenant, {"name": "Own DC Leipzig", "kind": "own", "country": "DE"}))
         tpl = keep("warehouse", self.c.orders.save_warehouse(tenant, {"name": "Benelux & FR 3PL", "kind": "3pl", "country": "NL"}))
         self.c.orders.save_routing(tenant, {"rules": [{"warehouse_id": tpl["id"], "countries": ["FR", "NL", "BE"]}],
-                                            "default_warehouse_id": own["id"], "auto_route": False})
+                                            "default_warehouse_id": own["id"], "auto_route": False, "split_by_stock": True})
+        keep("order_rule", self.c.orders.save_rule(tenant, {"name": "Large orders: check before shipping", "priority": 10,
+                                                            "min_total": 150, "hold_reason": "order value over 150 EUR", "tags": ["review"]}))
+        keep("order_rule", self.c.orders.save_rule(tenant, {"name": "Bulky goods", "priority": 20, "sku_prefix": "BED-", "tags": ["bulky"]}))
         # stock ledger: opening balances (80% own DC, 20% 3PL) at the end of the history, plus a kit
         opening = []
         for sku, *_ in CATALOGUE:

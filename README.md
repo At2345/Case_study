@@ -8,8 +8,8 @@ Python 3.9+ and Node 18+ (Docker is not required).
 
 ```powershell
 pip install -r backend/requirements.txt
-python -m pytest                                         # 367 backend tests
-cd frontend; npm install; npm test; cd ..                # 140 frontend tests
+python -m pytest                                         # 376 backend tests
+cd frontend; npm install; npm test; cd ..                # 152 frontend tests
 ```
 
 ### 1. Build the cycle artifacts (writes to `reports/`)
@@ -82,6 +82,17 @@ overview): 30 products, 5 suppliers and three simulated channels (`demo` connect
 eBay and a shop) with six months of seasonal sales, POs, returns and cases. The simulated channels keep selling
 on each sync. "Remove demo company" deletes exactly what it created. ERP can also import the S&OP planning
 products as items (`POST /api/v1/commerce/items-from-planning`).
+
+**Operations depth (Phase C):**
+- *ERP stock ledger*: every receipt, sale, return, count, transfer and adjustment is a movement per warehouse;
+  available = on hand − reserved (open orders); kits consume their components; "Publish to channels" writes
+  available stock to every writable channel. Start it with an opening balance from current channel stock.
+- *Shop demand* (Demand Planning): weekly forecast per SKU from all channels, best method per SKU by a 6-week
+  backtest, promotions, planner adjustments, new products from a similar item (`like_sku`); Purchasing reorders
+  against the forecast (kits expanded), past sales as fallback.
+- *Order rules* (Orders): hold, tag or route by country, channel, SKU prefix, value or units; held orders wait
+  for release; optional split by warehouse stock; batch route/ship/release; pick lists in bin order and
+  printable packing slips (plain HTML, printed from the browser).
 
 Commerce data lives in SQLite (`var/commerce/commerce.db`). Description and reply drafts use only a local
 Ollama model (`OLLAMA_MODEL`); without one, templates are used. Drafts are never published or sent until a
