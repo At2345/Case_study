@@ -51,7 +51,7 @@ export default function DemoPanel({ role, onChanged, compact = false }) {
       {isAdmin ? (
         status.loaded
           ? <button className={ghostCls} data-testid="demo-remove" disabled={busy} onClick={removeDemo}>{busy ? "Removing…" : "Remove demo company"}</button>
-          : <button className={buttonCls} data-testid="demo-load" disabled={busy} onClick={loadDemo}>{busy ? "Loading… (about 10 seconds)" : "Load demo company"}</button>
+          : <button className={buttonCls} data-testid="demo-load" disabled={busy} onClick={loadDemo}>{busy ? "Loading… (about 20 seconds)" : "Load demo company"}</button>
       ) : !status.loaded && <p className="text-slate-500">An admin can load it under Admin → Products.</p>}
     </div>
   );

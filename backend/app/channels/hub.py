@@ -193,6 +193,14 @@ class ChannelHub:
         self.store.add_event(tenant, cid, "inventory_set", {"sku": sku, "quantity": int(quantity)})
         return {"connection_id": cid, "sku": sku, "quantity": int(quantity), **(result or {})}
 
+    def competitive_prices(self, tenant: str, cid: str, skus: List[str]) -> List[Dict[str, Any]]:
+        """Competitor offers per SKU when the connector supports it; NotImplementedError otherwise."""
+        connector = self.connector(tenant, cid)
+        fn = getattr(connector, "competitive_prices", None)
+        if fn is None:
+            raise NotImplementedError
+        return fn(skus)
+
     def set_price(self, tenant: str, cid: str, sku: str, price: float, currency: Optional[str] = None) -> Dict[str, Any]:
         result = self.connector(tenant, cid).set_price(sku, float(price), currency)
         self.store.add_event(tenant, cid, "price_set", {"sku": sku, "price": float(price), "currency": currency})

@@ -5,6 +5,7 @@ import { vi, describe, it, expect, beforeEach } from "vitest";
 
 vi.mock("../services/api", () => ({ api: {
   catalogue: vi.fn(), draftDescription: vi.fn(), saveDescription: vi.fn(),
+  catalogueFamilies: vi.fn(() => Promise.resolve({ families: [], channel_types: [] })), catalogueBulk: vi.fn(), catalogueImport: vi.fn(), catalogueExport: vi.fn(),
   returns: vi.fn(), returnsSummary: vi.fn(), registerReturn: vi.fn(), gradeReturn: vi.fn(), closeReturn: vi.fn(), channelConnections: vi.fn(),
   cases: vi.fn(), openCase: vi.fn(), draftCaseReply: vi.fn(), replyCase: vi.fn(), closeCase: vi.fn(),
   caseMacros: vi.fn(() => Promise.resolve({ macros: [], placeholders: [] })), applyCaseMacro: vi.fn(), caseAction: vi.fn(),

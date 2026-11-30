@@ -3,7 +3,10 @@ import { api } from "../services/api";
 import { DataTable, ErrorNote, Panel } from "../components/ui";
 import { Field, Input, buttonCls, money, num } from "../components/FormRow";
 
-const EMPTY = { name: "", priority: 100, sku: "", category: "", strategy: "cost_plus", markup_pct: 0.5, price: "", min_margin_pct: 0.1, rounding: "99" };
+const EMPTY = { name: "", priority: 100, sku: "", category: "", strategy: "cost_plus", markup_pct: 0.5, price: "", min_margin_pct: 0.1, rounding: "99",
+  undercut_pct: "", undercut_amount: "", max_price: "", max_markup_pct: "", overstock_days: "", overstock_discount_pct: "", understock_days: "", understock_raise_pct: "" };
+const NUMERIC = ["priority", "markup_pct", "price", "min_margin_pct", "undercut_pct", "undercut_amount", "max_price", "max_markup_pct",
+  "overstock_days", "overstock_discount_pct", "understock_days", "understock_raise_pct"];
 const pct = (v) => (v === null || v === undefined ? "—" : `${Math.round(v * 1000) / 10}%`);
 
 // Pricing: rules with fee-aware margin floors, proposals to publish, consistency across channels.
@@ -44,8 +47,8 @@ export default function PricingPage({ page, role }) {
   };
 
   const saveRule = () => act(async () => {
-    const body = Object.fromEntries(Object.entries({ ...rule, priority: num(rule.priority), markup_pct: num(rule.markup_pct),
-      price: num(rule.price), min_margin_pct: num(rule.min_margin_pct) }).filter(([, v]) => v !== "" && v !== undefined));
+    const body = Object.fromEntries(Object.entries({ ...rule, ...Object.fromEntries(NUMERIC.map((k) => [k, num(rule[k])])) })
+      .filter(([, v]) => v !== "" && v !== undefined));
     await api.savePriceRule(body);
     setRule(null);
   }, "Price rule saved.");
@@ -85,9 +88,18 @@ export default function PricingPage({ page, role }) {
                 <select data-testid="pricing-strategy" value={rule.strategy} onChange={(e) => setRule((x) => ({ ...x, strategy: e.target.value }))}
                   className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-xs">
                   <option value="cost_plus">Cost plus markup</option><option value="fixed">Fixed price</option><option value="list">Item list price</option>
+                  <option value="competitor">Beat competitors</option>
                 </select>
               </Field>
-              {rule.strategy === "cost_plus" && <Field label="Markup (0.5 = 50%)"><Input testId="pricing-markup" value={rule.markup_pct} onChange={(v) => setRule((x) => ({ ...x, markup_pct: v }))} /></Field>}
+              {rule.strategy === "competitor" && <Field label="Undercut (0.01 = 1%)"><Input testId="pricing-undercut" value={rule.undercut_pct} onChange={(v) => setRule((x) => ({ ...x, undercut_pct: v }))} /></Field>}
+              {rule.strategy === "competitor" && <Field label="… or by amount"><Input value={rule.undercut_amount} onChange={(v) => setRule((x) => ({ ...x, undercut_amount: v }))} /></Field>}
+              <Field label="Max price"><Input testId="pricing-max-price" value={rule.max_price} onChange={(v) => setRule((x) => ({ ...x, max_price: v }))} placeholder="no cap" /></Field>
+              <Field label="Max markup (2 = cost +200%)"><Input value={rule.max_markup_pct} onChange={(v) => setRule((x) => ({ ...x, max_markup_pct: v }))} placeholder="no cap" /></Field>
+              <Field label="Overstock after (days of cover)"><Input testId="pricing-overstock-days" value={rule.overstock_days} onChange={(v) => setRule((x) => ({ ...x, overstock_days: v }))} /></Field>
+              <Field label="… then discount (0.1 = 10%)"><Input testId="pricing-overstock-pct" value={rule.overstock_discount_pct} onChange={(v) => setRule((x) => ({ ...x, overstock_discount_pct: v }))} /></Field>
+              <Field label="Low cover below (days)"><Input value={rule.understock_days} onChange={(v) => setRule((x) => ({ ...x, understock_days: v }))} /></Field>
+              <Field label="… then raise (0.05 = 5%)"><Input value={rule.understock_raise_pct} onChange={(v) => setRule((x) => ({ ...x, understock_raise_pct: v }))} /></Field>
+              {(rule.strategy === "cost_plus" || rule.strategy === "competitor") && <Field label={rule.strategy === "competitor" ? "Markup without competitor price" : "Markup (0.5 = 50%)"}><Input testId="pricing-markup" value={rule.markup_pct} onChange={(v) => setRule((x) => ({ ...x, markup_pct: v }))} /></Field>}
               {rule.strategy === "fixed" && <Field label="Price"><Input testId="pricing-price" value={rule.price} onChange={(v) => setRule((x) => ({ ...x, price: v }))} /></Field>}
               <Field label="Min margin (0.1 = 10%)"><Input testId="pricing-margin" value={rule.min_margin_pct} onChange={(v) => setRule((x) => ({ ...x, min_margin_pct: v }))} /></Field>
               <Field label="Price ending">
@@ -106,7 +118,9 @@ export default function PricingPage({ page, role }) {
             columns={[
               { key: "priority", label: "#", right: true },
               { key: "name", label: "Rule" },
-              { key: "strategy", label: "Strategy", render: (r) => (r.strategy === "cost_plus" ? `cost + ${pct(r.markup_pct)}` : r.strategy === "fixed" ? `fixed ${r.price}` : "list price") },
+              { key: "strategy", label: "Strategy", render: (r) => (r.strategy === "cost_plus" ? `cost + ${pct(r.markup_pct)}` : r.strategy === "fixed" ? `fixed ${r.price}`
+                : r.strategy === "competitor" ? `beat competitors by ${pct(r.undercut_pct)}${r.undercut_amount ? ` / ${r.undercut_amount}` : ""}` : "list price")
+                + (r.max_price ? ` · max ${r.max_price}` : "") + (r.overstock_days ? ` · overstock >${r.overstock_days} d −${pct(r.overstock_discount_pct)}` : "") },
               { key: "min_margin_pct", label: "Min margin", right: true, render: (r) => pct(r.min_margin_pct) },
               { key: "scope", label: "Applies to", render: (r) => r.sku || r.category || "all" },
               { key: "x", label: "", render: (r) => (canWrite ? <button className="text-rose-300 text-[11px]" onClick={() => act(() => api.deletePriceRule(r.id), "Rule deleted.")}>Delete</button> : null) },
@@ -143,6 +157,8 @@ export default function PricingPage({ page, role }) {
             { key: "floor", label: "Floor", right: true, render: (p) => (p.floor === undefined || p.floor === null ? "—" : money(p.floor, p.currency)) },
             { key: "current", label: "Current", right: true, render: (p) => (p.current === undefined || p.current === null ? "—" : money(p.current, p.currency)) },
             { key: "price", label: "Proposed", right: true, render: (p) => (p.price === undefined ? p.reason : <span className={p.raised_to_floor ? "text-amber-300" : ""}>{money(p.price, p.currency)}</span>) },
+            { key: "competitor", label: "Competitor", right: true, render: (p) => (p.competitor ? money(p.competitor.price, p.currency) : "—") },
+            { key: "notes", label: "Why", render: (p) => <span className="text-[11px] text-slate-400">{(p.notes || []).join(" · ")}</span> },
             { key: "status", label: "", render: (p) => p.status },
           ]} />
       </Panel>

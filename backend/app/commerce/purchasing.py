@@ -89,9 +89,10 @@ class Purchasing:
             weekly = self.demand.component_weekly(tenant, -(-longest // 7) + 1)
         from app.commerce.demand import units_over
         rows = []
+        parents = {i.get("parent_sku") for i in self.erp.items(tenant) if i.get("parent_sku")}
         for item in self.erp.items(tenant):
-            if item.get("components"):
-                continue  # kits are bought as their components
+            if item.get("components") or item["sku"] in parents:
+                continue  # kits are bought as their components; variant parents are not stocked
             sku, supplier = item["sku"], suppliers.get(item.get("supplier_id") or "")
             have, coming = on_hand.get(sku, 0.0), on_order.get(sku, 0.0)
             lead = supplier["lead_time_days"] if supplier else None

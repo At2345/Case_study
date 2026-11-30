@@ -8,8 +8,8 @@ Python 3.9+ and Node 18+ (Docker is not required).
 
 ```powershell
 pip install -r backend/requirements.txt
-python -m pytest                                         # 381 backend tests
-cd frontend; npm install; npm test; cd ..                # 159 frontend tests
+python -m pytest                                         # 387 backend tests
+cd frontend; npm install; npm test; cd ..                # 165 frontend tests
 ```
 
 ### 1. Build the cycle artifacts (writes to `reports/`)
@@ -105,6 +105,18 @@ products as items (`POST /api/v1/commerce/items-from-planning`).
   and e-mail, pick items and reasons, and choose refund, exchange or store credit (with a bonus). Policy: return
   window, non-returnable SKUs or categories. Requests arrive with an RMA number as "requested"; mark them
   received when the parcel arrives. Lookups are rate-limited; rotating the link invalidates the old one.
+
+**Commercial depth (Phase E):**
+- *Catalogue*: product families define attributes and where they are required (all channels or e.g. Amazon);
+  variants hang under a parent; bulk edit of brand, category, family, price and attributes; CSV import/export
+  (same columns both ways, `attr:<code>` for attributes). Products that are not ready and sell the most come first.
+- *Pricing*: "beat competitors" rules (undercut % or amount), ceilings (max price or max markup), stock-cover
+  rules (overstock discount, low-cover raise) and promotion price discounts; the fee-aware floor always wins and
+  each proposal says why. Competitor prices come from Amazon's SP-API Product Pricing (v0 getCompetitivePricing,
+  Buy Box, with the seller's own credentials), the demo channels, manual entry or CSV import.
+- *Profit*: CM1 (after channel fees and landed cost), CM2 (after shipping by warehouse/country, packaging,
+  payment fees and refunds) and CM3 (after ad spend), ROAS and break-even ROAS. Costs start at 0 until set;
+  ad spend is imported per day from CSV (optionally per channel or SKU).
 
 Commerce data lives in SQLite (`var/commerce/commerce.db`). Description and reply drafts use only a local
 Ollama model (`OLLAMA_MODEL`); without one, templates are used. Drafts are never published or sent until a

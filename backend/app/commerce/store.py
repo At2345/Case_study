@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 KINDS = ("item", "supplier", "purchase_order", "receipt", "warehouse", "routing_rule", "fulfilment", "price_rule",
-         "price_state", "return", "case", "setting", "stock_count", "order_rule", "promotion", "customer", "macro")
+         "price_state", "return", "case", "setting", "stock_count", "order_rule", "promotion", "customer", "macro", "family", "competitor_price", "ad_spend")
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS docs (
     tenant TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL,

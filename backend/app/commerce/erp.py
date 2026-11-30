@@ -43,6 +43,8 @@ class Item(BaseModel):
     attributes: Dict[str, Any] = Field(default_factory=dict)
     images: List[str] = Field(default_factory=list, max_length=20)
     components: List[Dict[str, Any]] = Field(default_factory=list, max_length=30, description="Kit: [{sku, quantity}]")
+    family: Optional[str] = Field(None, max_length=32, description="Catalogue family: which attributes the item needs")
+    parent_sku: Optional[str] = Field(None, max_length=80, description="Variant of this parent product")
 
     @field_validator("gtin")
     @classmethod
@@ -80,6 +82,14 @@ class Erp:
         item = Item.model_validate(data)
         if item.supplier_id and not self.store.find(tenant, "supplier", item.supplier_id):
             raise ValueError(f"supplier {item.supplier_id} not found")
+        if item.family and not self.store.find(tenant, "family", item.family):
+            raise ValueError(f"family {item.family} not found")
+        if item.parent_sku:
+            parent = self.store.find(tenant, "item", item.parent_sku)
+            if item.parent_sku == item.sku or parent is None:
+                raise ValueError(f"parent {item.parent_sku} must be another existing item")
+            if parent.get("parent_sku"):
+                raise ValueError("a variant's parent cannot itself be a variant")
         clean = []
         for comp in item.components:
             sku, qty = str(comp.get("sku") or ""), float(comp.get("quantity") or 0)
@@ -93,6 +103,20 @@ class Erp:
             clean.append({"sku": sku, "quantity": qty})
         item.components = clean
         return self.store.put(tenant, "item", item.sku, item.model_dump())
+
+    def merge_item(self, tenant: str, sku: str, changes: Dict[str, Any]) -> Dict[str, Any]:
+        """Update some fields of an existing item (attributes are merged, not replaced)."""
+        current = self.store.get(tenant, "item", sku)
+        data = {k: current.get(k) for k in Item.model_fields if k in current}
+        for k, v in changes.items():
+            if k == "attributes":
+                data["attributes"] = {**(data.get("attributes") or {}), **{a: x for a, x in v.items() if x not in (None, "")}}
+                for a, x in v.items():
+                    if x in (None, ""):
+                        data["attributes"].pop(a, None)
+            else:
+                data[k] = v
+        return self.upsert_item(tenant, {k: v for k, v in data.items() if v is not None or k in ("brand", "category", "family")})
 
     def items(self, tenant: str, q: Optional[str] = None) -> List[Dict[str, Any]]:
         q = (q or "").lower()

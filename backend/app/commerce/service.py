@@ -31,13 +31,14 @@ class Commerce:
         self.pricing = Pricing(self.store, hub)
         self.purchasing = Purchasing(self.store, hub, self.erp)
         self.profit = Profit(self.store, hub, self.pricing)
-        self.catalogue = Catalogue(self.store, hub, llm_factory)
+        self.catalogue = Catalogue(self.store, hub, llm_factory, self.erp)
         self.returns = Returns(self.store, hub)
         self.inventory = Inventory(self.store, hub, self.orders)
         for product in (self.erp, self.orders, self.returns, self.purchasing):
             product.inventory = self.inventory
         self.demand = Demand(self.store, hub)
         self.purchasing.demand = self.demand
+        self.pricing.demand, self.pricing.inventory = self.demand, self.inventory
         self.support = Support(self.store, self.orders, self.returns, llm_factory, deliver=_deliver)
         if hub is not None:
             hub.listeners.append(self.erp.on_channel_event)  # EDI acks, ship notices, invoices update POs

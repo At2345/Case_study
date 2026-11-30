@@ -121,6 +121,19 @@ class DemoConnector(Connector):
         self.save(state)
         return {"simulated": True}
 
+    def competitive_prices(self, skus: List[str]) -> List[Dict[str, Any]]:
+        state = self.load()
+        out = []
+        for sku in skus:
+            listing = state["listings"].get(sku)
+            if not listing or not listing.get("base_price"):
+                continue
+            rng = random.Random(f"{self.config.get('seed', 'demo')}:competitor:{sku}")
+            name = "Buy Box" if self.config.get("profile") in ("amazon", "ebay", "mirakl") else "Price comparison"
+            out.append({"sku": sku, "competitor": f"{name} (simulated)", "price": round(listing["base_price"] * rng.uniform(0.9, 1.06), 2),
+                        "currency": "EUR", "ours": False})
+        return out
+
     def set_price(self, sku: str, price: float, currency: Optional[str] = None) -> Dict[str, Any]:
         state = self.load()
         listing = state["listings"].setdefault(sku, {"rate": 0.0, "stock": 0, "base_price": float(price)})

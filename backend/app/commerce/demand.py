@@ -33,6 +33,7 @@ class Promotion(BaseModel):
     skus: List[str] = Field(default_factory=list, max_length=500)
     category: Optional[str] = Field(None, max_length=120)
     connection_ids: List[str] = Field(default_factory=list, max_length=50)
+    price_discount_pct: float = Field(0.0, ge=0, le=0.9, description="Pricing lowers the price this much while it runs")
 
 
 def week_start(d: date) -> date:

@@ -80,6 +80,29 @@ class AmazonConnector(Connector):
                 return out
             params = {"MarketplaceIds": ",".join(self.marketplaces), "NextToken": token}
 
+    def competitive_prices(self, skus: List[str]) -> List[Dict[str, Any]]:
+        """Buy Box price per SKU (Product Pricing API v0 getCompetitivePricing, ItemType=Sku, 20 SKUs per call).
+        CompetitivePriceId "1" is the new-condition Buy Box; belongsToRequester marks our own offer."""
+        out: List[Dict[str, Any]] = []
+        mp = self.marketplaces[0]
+        for i in range(0, len(skus), 20):
+            chunk = skus[i:i + 20]
+            payload = self._request("GET", f"{self.base}/products/pricing/v0/competitivePrice", headers=self._headers(),
+                                    params={"MarketplaceId": mp, "Skus": ",".join(chunk), "ItemType": "Sku"}).json().get("payload", [])
+            for entry in payload:
+                if entry.get("status") != "Success":
+                    continue
+                sku = entry.get("SellerSKU") or (entry.get("Identifier") or {}).get("SellerSKU")
+                prices = ((entry.get("Product") or {}).get("CompetitivePricing") or {}).get("CompetitivePrices") or []
+                for p in prices:
+                    if str(p.get("CompetitivePriceId")) != "1":
+                        continue
+                    money = (p.get("Price") or {}).get("LandedPrice") or (p.get("Price") or {}).get("ListingPrice") or {}
+                    if sku and money.get("Amount") is not None:
+                        out.append({"sku": sku, "competitor": "Amazon Buy Box", "price": float(money["Amount"]),
+                                    "currency": money.get("CurrencyCode"), "ours": bool(p.get("belongsToRequester"))})
+        return out
+
     def fetch_inventory(self) -> List[Dict[str, Any]]:
         mp = self.marketplaces[0]
         params: Dict[str, Any] = {"details": "true", "granularityType": "Marketplace", "granularityId": mp,

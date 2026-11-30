@@ -25,7 +25,7 @@ export function Spark({ history, forecast, promotions = [], width = 160, height 
   );
 }
 
-const EMPTY_PROMO = { name: "", start: "", end: "", uplift_pct: "0.2", skus: "", category: "" };
+const EMPTY_PROMO = { name: "", start: "", end: "", uplift_pct: "0.2", price_discount_pct: "", skus: "", category: "" };
 
 // Demand Planning for the shop: weekly forecast per SKU from channel orders, adjustments, promotions.
 export default function DemandPage({ page, role }) {
@@ -67,6 +67,7 @@ export default function DemandPage({ page, role }) {
   if (page === "promotions") {
     const save = () => act(async () => {
       await api.savePromotion({ name: promo.name, start: promo.start, end: promo.end, uplift_pct: Number(promo.uplift_pct),
+        ...(promo.price_discount_pct ? { price_discount_pct: Number(promo.price_discount_pct) } : {}),
         skus: promo.skus.split(",").map((s) => s.trim()).filter(Boolean), ...(promo.category ? { category: promo.category } : {}) });
       setPromo(null);
     }, "Promotion saved; the forecast includes it.");
@@ -82,6 +83,7 @@ export default function DemandPage({ page, role }) {
               <Field label="Start"><Input testId="promo-start" type="date" value={promo.start} onChange={(v) => setPromo((p) => ({ ...p, start: v }))} /></Field>
               <Field label="End"><Input testId="promo-end" type="date" value={promo.end} onChange={(v) => setPromo((p) => ({ ...p, end: v }))} /></Field>
               <Field label="Uplift (0.3 = +30%)"><Input testId="promo-uplift" value={promo.uplift_pct} onChange={(v) => setPromo((p) => ({ ...p, uplift_pct: v }))} /></Field>
+              <Field label="Price discount (0.15 = −15%)"><Input testId="promo-discount" value={promo.price_discount_pct} onChange={(v) => setPromo((p) => ({ ...p, price_discount_pct: v }))} /></Field>
               <Field label="SKUs (comma)"><Input testId="promo-skus" value={promo.skus} onChange={(v) => setPromo((p) => ({ ...p, skus: v }))} /></Field>
               <Field label="or category"><Input testId="promo-category" value={promo.category} onChange={(v) => setPromo((p) => ({ ...p, category: v }))} /></Field>
               <div className="col-span-full flex gap-2">
@@ -95,6 +97,7 @@ export default function DemandPage({ page, role }) {
               { key: "name", label: "Promotion" },
               { key: "start", label: "From" }, { key: "end", label: "To" },
               { key: "uplift_pct", label: "Uplift", right: true, render: (p) => `${p.uplift_pct > 0 ? "+" : ""}${Math.round(p.uplift_pct * 100)}%` },
+              { key: "price_discount_pct", label: "Price", right: true, render: (p) => (p.price_discount_pct ? `−${Math.round(p.price_discount_pct * 100)}%` : "—") },
               { key: "scope", label: "Applies to", render: (p) => p.category || p.skus.join(", ") },
               { key: "channels", label: "Channels", render: (p) => (p.connection_ids.length ? `${p.connection_ids.length} channel(s)` : "all") },
               { key: "x", label: "", render: (p) => (canWrite ? <button className="text-rose-300 text-[11px]" data-testid={`promo-delete-${p.id}`}

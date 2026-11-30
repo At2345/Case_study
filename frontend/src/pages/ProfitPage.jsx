@@ -30,11 +30,13 @@ export default function ProfitPage() {
       {data?.warnings?.map((w) => <div key={w} className="text-xs text-amber-300" data-testid="profit-warning">{w}</div>)}
       {t && (
         <div className="grid grid-cols-2 md:grid-cols-5 gap-3" data-testid="profit-totals">
-          {[["Revenue", t.revenue], ["Channel fees", t.fees], ["Cost of goods", t.cogs], ["Refunds", t.returns], ["Contribution", t.contribution]].map(([l, v]) => (
+          {[["Revenue", t.revenue], ["CM1 (after fees, goods)", t.cm1 ?? t.contribution], ["CM2 (after shipping, payment, refunds)", t.cm2 ?? t.contribution],
+            ["Advertising", t.ads ?? 0], ["Contribution (CM3)", t.contribution]].map(([l, v]) => (
             <div key={l} className="bg-slate-900 border border-slate-800 rounded-lg p-3">
               <div className="text-[11px] text-slate-400">{l}</div>
               <div className="text-lg">{money(v, currency)}</div>
-              {l === "Contribution" && <div className="text-[11px] text-slate-400">{pct(t.margin_pct)} margin</div>}
+              {l === "Contribution (CM3)" && <div className="text-[11px] text-slate-400">{pct(t.margin_pct)} margin</div>}
+              {l === "Advertising" && t.roas && <div className="text-[11px] text-slate-400">ROAS {t.roas} · break-even {t.break_even_roas ?? "—"}</div>}
             </div>
           ))}
         </div>
@@ -58,8 +60,12 @@ export default function ProfitPage() {
             { key: "revenue", label: "Revenue", right: true, render: (r) => money(r.revenue, currency) },
             { key: "fees", label: "Fees", right: true, render: (r) => money(r.fees, currency) },
             { key: "cogs", label: "COGS", right: true, render: (r) => (r.missing_cost_units ? <span className="text-amber-300" title="Some units have no cost">{money(r.cogs, currency)}*</span> : money(r.cogs, currency)) },
+            { key: "cm1", label: "CM1", right: true, render: (r) => money(r.cm1 ?? r.contribution, currency) },
+            { key: "shipping", label: "Ship + pack + pay", right: true, render: (r) => money((r.shipping || 0) + (r.packaging || 0) + (r.payment || 0), currency) },
             { key: "returns", label: "Refunds", right: true, render: (r) => money(r.returns, currency) },
-            { key: "contribution", label: "Contribution", right: true, render: (r) => <span className={r.contribution < 0 ? "text-rose-300" : ""}>{money(r.contribution, currency)}</span> },
+            { key: "ads", label: "Ads", right: true, render: (r) => money(r.ads || 0, currency) },
+            { key: "break_even_roas", label: "ROAS / break-even", right: true, render: (r) => `${r.roas ?? "—"} / ${r.break_even_roas ?? "—"}` },
+            { key: "contribution", label: "CM3", right: true, render: (r) => <span className={r.contribution < 0 ? "text-rose-300" : ""}>{money(r.contribution, currency)}</span> },
             { key: "margin_pct", label: "Margin", right: true, render: (r) => pct(r.margin_pct) },
           ]} />
       </Panel>

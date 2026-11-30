@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from app.bi.tenancy import DEFAULT_TENANT
 from app.channels.base import ChannelError
+from app.commerce.catalogue import CHANNEL_TYPES
 from app.commerce.crm import mask_email
 from app.commerce.support import PLACEHOLDERS
 from app.models.enums import Role
@@ -249,6 +250,26 @@ def register(app: FastAPI, ctx: Dict[str, Any]) -> None:
         keys = (body or {}).get("keys")
         return await run_in_threadpool(call, c.pricing.apply, tenant(user), user["username"], keys)
 
+    @app.get("/api/v1/commerce/pricing/competitors")
+    def competitor_prices(user=Depends(require(*all_roles))):
+        return {"prices": c.pricing.competitor_prices(tenant(user))}
+
+    @app.post("/api/v1/commerce/pricing/competitors", status_code=201)
+    def save_competitor_price(body: Dict[str, Any], user=Depends(require(*write_roles))):
+        try:
+            return call(c.pricing.save_competitor_price, tenant(user), body)
+        except (TypeError,):
+            raise HTTPException(status_code=422, detail="price must be a number")
+
+    @app.post("/api/v1/commerce/pricing/competitors/import")
+    def import_competitor_prices(body: Dict[str, Any], user=Depends(require(*write_roles))):
+        return call(c.pricing.import_competitor_csv, tenant(user), str(body.get("csv") or ""))
+
+    @app.post("/api/v1/commerce/pricing/competitors/refresh")
+    async def refresh_competitor_prices(user=Depends(require(*write_roles))):
+        """Fetch competitor prices from channels that offer them (Amazon Buy Box via SP-API, demo channels)."""
+        return await run_in_threadpool(call, c.pricing.refresh_competitors, tenant(user))
+
     @app.get("/api/v1/commerce/pricing/consistency")
     def price_consistency(threshold: float = Query(0.10, ge=0, le=5), user=Depends(require(*all_roles))):
         return {"skus": c.pricing.consistency(tenant(user), threshold)}
@@ -277,10 +298,65 @@ def register(app: FastAPI, ctx: Dict[str, Any]) -> None:
                user=Depends(require(*all_roles))):
         return call(c.profit.margins, tenant(user), days, group_by)
 
+    @app.get("/api/v1/commerce/profit/costs")
+    def profit_costs(user=Depends(require(*all_roles))):
+        return {"cost_model": c.profit.cost_model(tenant(user)), "ad_spend": c.profit.ad_spend(tenant(user))}
+
+    @app.put("/api/v1/commerce/profit/costs")
+    def save_profit_costs(body: Dict[str, Any], user=Depends(require(admin))):
+        return call(c.profit.save_cost_model, tenant(user), body)
+
+    @app.post("/api/v1/commerce/profit/ad-spend")
+    def import_ad_spend(body: Dict[str, Any], user=Depends(require(*write_roles))):
+        return call(c.profit.import_ad_spend, tenant(user), str(body.get("csv") or ""))
+
+    @app.delete("/api/v1/commerce/profit/ad-spend/{aid}")
+    def delete_ad_spend(aid: str, user=Depends(require(*write_roles))):
+        if not c.store.delete(tenant(user), "ad_spend", aid):
+            raise HTTPException(status_code=404, detail=f"ad spend {aid} not found")
+        return {"deleted": aid}
+
     # ------------------------------------------------------------------ catalogue
     @app.get("/api/v1/commerce/catalogue")
-    def catalogue(q: Optional[str] = Query(None, max_length=80), user=Depends(require(*all_roles))):
-        return {"products": c.catalogue.products(tenant(user), q)}
+    def catalogue(q: Optional[str] = Query(None, max_length=80), family: Optional[str] = Query(None, max_length=32),
+                  open_only: bool = Query(False), user=Depends(require(*all_roles))):
+        return {"products": c.catalogue.products(tenant(user), q, family, open_only)}
+
+    @app.get("/api/v1/commerce/catalogue-families")
+    def catalogue_families(user=Depends(require(*all_roles))):
+        return {"families": c.catalogue.families(tenant(user)), "channel_types": list(CHANNEL_TYPES)}
+
+    @app.post("/api/v1/commerce/catalogue-families", status_code=201)
+    def save_catalogue_family(body: Dict[str, Any], user=Depends(require(*write_roles))):
+        return call(c.catalogue.save_family, tenant(user), body)
+
+    @app.delete("/api/v1/commerce/catalogue-families/{fid}")
+    def delete_catalogue_family(fid: str, user=Depends(require(*write_roles))):
+        if c.store.list(tenant(user), "item", lambda d: d.get("family") == fid, limit=1):
+            raise HTTPException(status_code=409, detail="items still use this family; move them first")
+        if not c.store.delete(tenant(user), "family", fid):
+            raise HTTPException(status_code=404, detail=f"family {fid} not found")
+        return {"deleted": fid}
+
+    @app.post("/api/v1/commerce/catalogue-bulk")
+    def catalogue_bulk(body: Dict[str, Any], user=Depends(require(*write_roles))):
+        skus = body.get("skus") or []
+        if not isinstance(skus, list) or not skus:
+            raise HTTPException(status_code=422, detail="skus must list the items to change")
+        return call(c.catalogue.bulk_update, tenant(user), [str(s) for s in skus], body.get("fields") or {}, body.get("attributes") or {})
+
+    @app.get("/api/v1/commerce/catalogue-export")
+    def catalogue_export(user=Depends(require(*all_roles))):
+        from fastapi.responses import Response
+        return Response(content="\ufeff" + c.catalogue.export_csv(tenant(user)), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": 'attachment; filename="catalogue.csv"'})
+
+    @app.post("/api/v1/commerce/catalogue-import")
+    def catalogue_import(body: Dict[str, Any], user=Depends(require(*write_roles))):
+        text = body.get("csv") or ""
+        if not isinstance(text, str) or not text.strip() or len(text) > 20_000_000:
+            raise HTTPException(status_code=422, detail="csv must be the file's text (up to 20 MB)")
+        return call(c.catalogue.import_csv, tenant(user), text)
 
     @app.post("/api/v1/commerce/catalogue/{sku:path}/draft-description")
     async def draft_description(sku: str, body: Optional[Dict[str, Any]] = None, user=Depends(require(*write_roles))):

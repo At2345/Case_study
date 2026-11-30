@@ -108,6 +108,22 @@ class DemoWorkspace:
         suppliers = {cat: keep("supplier", self.c.erp.upsert_supplier(tenant, {"name": name, "lead_time_days": lead,
                                                                                     "email": f"orders@{name.split()[0].lower()}.example.com"}))
                      for cat, (name, lead) in SUPPLIERS.items()}
+        # catalogue families: which attributes each kind of product needs, and for which channels
+        fam_yoga = keep("family", self.c.catalogue.save_family(tenant, {
+            "name": "Yoga & fitness", "variant_axes": ["thickness_mm"], "attributes": [
+                {"code": "material", "label": "Material", "type": "select", "options": ["rubber", "cork", "cotton", "steel"], "required_for": ["all"]},
+                {"code": "thickness_mm", "label": "Thickness (mm)", "type": "number", "required_for": ["amazon"]},
+                {"code": "weight_kg", "label": "Weight (kg)", "type": "number", "required_for": ["amazon", "ebay"]}]}))
+        fam_home = keep("family", self.c.catalogue.save_family(tenant, {
+            "name": "Home & kitchen", "attributes": [
+                {"code": "material", "label": "Material", "type": "text", "required_for": ["all"]},
+                {"code": "dishwasher_safe", "label": "Dishwasher safe", "type": "boolean", "required_for": ["amazon"]},
+                {"code": "dimensions_cm", "label": "Dimensions (cm)", "type": "text", "required_for": ["amazon", "ebay"]}]}))
+        families = {"Yoga & fitness": fam_yoga["id"], "Kitchen": fam_home["id"], "Home textiles": fam_home["id"]}
+        if not self.c.store.find(tenant, "item", "YM"):
+            keep("item", self.c.erp.upsert_item(tenant, {
+                "sku": "YM", "name": "Yoga mat, natural rubber (all thicknesses)", "category": "Yoga & fitness", "brand": "Asana Gear",
+                "family": fam_yoga["id"], "attributes": {"material": "rubber"}}))
         for sku, name, cat, cost, price, _, _, has_gtin, has_img, has_desc in CATALOGUE:
             if self.c.store.find(tenant, "item", sku):
                 continue  # never overwrite the user's own items
@@ -118,6 +134,13 @@ class DemoWorkspace:
                     "description": (f"{name} from {BRANDS[cat]}. " + "Made for everyday use, tested for durability and easy to care for. " * 3)
                     if has_desc else None, "attributes": {"material": rng.choice(["rubber", "steel", "linen", "cotton", "oak", "silicone"]),
                                                         "bin": f"{'ABCDE'[list(BRANDS).index(cat)]}-{rng.randint(1, 12):02d}-{rng.randint(1, 5)}"}}
+            if cat in families:
+                item["family"] = families[cat]
+                if rng.random() > 0.35:
+                    item["attributes"]["weight_kg"] = round(rng.uniform(0.3, 12), 1)
+                    item["attributes"]["dimensions_cm"] = f"{rng.randint(10, 180)} x {rng.randint(10, 80)} x {rng.randint(1, 30)}"
+            if sku.startswith("YM-"):
+                item.update(parent_sku="YM", attributes={**item["attributes"], "material": "rubber", "thickness_mm": int(sku.split("-")[1])})
             keep("item", self.c.erp.upsert_item(tenant, item))
 
         # customers (reserved example.com addresses), a few loyal ones buy often
@@ -222,18 +245,39 @@ class DemoWorkspace:
         if not self.c.store.find(tenant, "item", "YM-6-PLUM"):
             keep("item", self.c.erp.upsert_item(tenant, {
                 "sku": "YM-6-PLUM", "name": "Yoga mat 6 mm, natural rubber, plum", "category": "Yoga & fitness", "brand": "Asana Gear",
-                "cost": 11.0, "price": 34.99, "supplier_id": suppliers["Yoga & fitness"]["id"],
-                "attributes": {"like_sku": "YM-6", "like_factor": 0.4, "bin": "A-02-1"}}))
+                "cost": 11.0, "price": 34.99, "supplier_id": suppliers["Yoga & fitness"]["id"], "family": fam_yoga["id"], "parent_sku": "YM",
+                "attributes": {"like_sku": "YM-6", "like_factor": 0.4, "bin": "A-02-1", "material": "rubber", "thickness_mm": 6}}))
         start = (now + timedelta(days=14)).date()
         keep("promotion", self.c.demand.save_promotion(tenant, {
             "name": "Kitchen week -15%", "start": start.isoformat(), "end": (start + timedelta(days=6)).isoformat(),
-            "uplift_pct": 0.6, "category": "Kitchen"}, user))
+            "uplift_pct": 0.6, "price_discount_pct": 0.15, "category": "Kitchen"}, user))
 
         # pricing
         keep("price_rule", self.c.pricing.save_rule(tenant, {"name": "Default: cost plus 150%", "priority": 100, "strategy": "cost_plus",
                                                              "markup_pct": 1.5, "min_margin_pct": 0.2, "rounding": "99"}))
         keep("price_rule", self.c.pricing.save_rule(tenant, {"name": "Pet: list price", "priority": 50, "category": "Pet",
                                                              "strategy": "list", "min_margin_pct": 0.25, "rounding": "99"}))
+        keep("price_rule", self.c.pricing.save_rule(tenant, {
+            "name": "Amazon: beat the Buy Box by 1%", "priority": 20, "connection_ids": [connections[0]], "strategy": "competitor",
+            "undercut_pct": 0.01, "markup_pct": 1.5, "min_margin_pct": 0.2, "max_markup_pct": 5, "rounding": "99",
+            "overstock_days": 120, "overstock_discount_pct": 0.1, "understock_days": 14, "understock_raise_pct": 0.05}))
+        self.c.pricing.refresh_competitors(tenant)
+        created.extend(("competitor_price", p["id"]) for p in self.c.pricing.competitor_prices(tenant))
+
+        # profit: cost model and two months of ad spend (Amazon ads on bestsellers, shop ads on the own shop)
+        self.c.profit.save_cost_model(tenant, {"shipping_per_order": 4.9, "shipping_by_country": {"AT": 6.9, "CH": 12.0, "FR": 7.5, "NL": 6.5, "BE": 6.5},
+                                               "shipping_by_warehouse": {tpl["id"]: 5.8}, "packaging_per_order": 0.6,
+                                               "payment_fee_pct": 0.015, "payment_fee_fixed": 0.25})
+        ad_rows = []
+        for d in range(60):
+            day = (now - timedelta(days=d + 1)).date().isoformat()
+            for sku in ("YM-6", "KN-CHEF20", "DOGBED-M"):
+                ad_rows.append((new_id(), {"date": day, "amount": round(rng.uniform(20, 60), 2), "connection_id": connections[0], "sku": sku,
+                                           "campaign": f"Sponsored Products {sku}"}, f"{day}T00:00:00+00:00"))
+            ad_rows.append((new_id(), {"date": day, "amount": round(rng.uniform(40, 90), 2), "connection_id": connections[2], "sku": None,
+                                       "campaign": "Shopping ads"}, f"{day}T00:00:00+00:00"))
+        self.c.store.put_bulk(tenant, "ad_spend", ad_rows)
+        created.extend(("ad_spend", r[0]) for r in ad_rows)
 
         # service: saved replies and topic rules (before the demo cases so the rules apply)
         wismo = keep("macro", self.c.support.save_macro(tenant, {
@@ -317,6 +361,6 @@ class DemoWorkspace:
             if routing.get("default_warehouse_id") in demo_wh:
                 routing["default_warehouse_id"] = None
             self.c.store.put(tenant, "setting", "routing", routing)
-        for setting in ("demo", "support", "return_policy"):
+        for setting in ("demo", "support", "return_policy", "cost_model"):
             self.c.store.delete(tenant, "setting", setting)
         return {"removed_documents": removed, "removed_connections": len(doc["connections"])}

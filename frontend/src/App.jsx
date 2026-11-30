@@ -36,6 +36,9 @@ import PickPage from "./pages/PickPage";
 import SegmentsPage from "./pages/SegmentsPage";
 import ServiceSetupPage from "./pages/ServiceSetupPage";
 import ReturnPortalSettings from "./pages/ReturnPortalSettings";
+import FamiliesPage from "./pages/FamiliesPage";
+import CompetitorsPage from "./pages/CompetitorsPage";
+import CostsPage from "./pages/CostsPage";
 import DemoPanel from "./components/DemoPanel";
 
 // React Flow is large; load the editor only when the Workflows tab is opened.
@@ -245,10 +248,13 @@ export default function App() {
       {at === "orders/rules" && <OrderRulesPage role={user.role} />}
       {at === "orders/pick" && <PickPage role={user.role} />}
       {route.product === "orders" && ["inbox", "routing"].includes(route.page) && <OrdersPage key={route.page} page={route.page} role={user.role} />}
-      {route.product === "pricing" && route.page !== "overview" && <PricingPage key={route.page} page={route.page} role={user.role} />}
+      {route.product === "pricing" && ["rules", "consistency"].includes(route.page) && <PricingPage key={route.page} page={route.page} role={user.role} />}
       {route.product === "purchasing" && route.page !== "overview" && <PurchasingPage key={route.page} page={route.page} role={user.role} />}
       {at === "profit/margins" && <ProfitPage />}
       {at === "catalogue/products" && <CataloguePage role={user.role} />}
+      {at === "catalogue/families" && <FamiliesPage role={user.role} />}
+      {at === "pricing/competitors" && <CompetitorsPage role={user.role} />}
+      {at === "profit/costs" && <CostsPage role={user.role} />}
       {at === "returns/register" && <ReturnsPage role={user.role} />}
       {at === "admin/integrations" && isAdmin && <IntegrationsPage />}
       {at === "admin/products" && isAdmin && <div className="px-8 pt-6"><DemoPanel role={user.role} /></div>}
