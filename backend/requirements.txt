@@ -20,6 +20,8 @@ reportlab>=4.0
 # Durable workflow runs (used only when TEMPORAL_ADDRESS is set). 1.18.x still ships Python 3.9 wheels.
 temporalio>=1.18,<2
 python-dotenv>=1.0
+# Channel credential vault (Fernet encryption, backend/app/channels/vault.py)
+cryptography>=42
 --extra-index-url https://d33sy5i8bnduwe.cloudfront.net/simple/
 emergentintegrations>=0.2
 # google-genai  (only for a direct GEMINI_API_KEY)

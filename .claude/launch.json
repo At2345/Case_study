@@ -6,7 +6,7 @@
       "runtimeExecutable": "python",
       "runtimeArgs": ["-m", "uvicorn", "app.api.main:create_default_app", "--factory", "--port", "8000"],
       "cwd": "backend",
-      "env": { "PYTHONPATH": "." },
+      "env": { "PYTHONPATH": ".", "CORS_ORIGINS": "http://localhost:5173,http://localhost:5174" },
       "port": 8000
     },
     {
@@ -15,6 +15,14 @@
       "runtimeArgs": ["run", "dev"],
       "cwd": "frontend",
       "port": 5173
+    },
+    {
+      "name": "frontend-5174",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev"],
+      "cwd": "frontend",
+      "env": { "VITE_DEV_PORT": "5174" },
+      "port": 5174
     }
   ]
 }

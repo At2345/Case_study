@@ -22,8 +22,8 @@ python -m app.phasing.run            # delivery-lag profile, order-book bookings
 python -m app.triage.run             # tiers, risk flags, narratives -> triage_live / triage_monthly / triage_meta
 ```
 
-Phase 2-3 artifacts (after the triage): `python -m app.pipeline.daily_amazon`, `python -m app.forecasting.quantiles`,
-`python -m app.inventory.safety_stock`. Or run the whole LangGraph cycle from the Operations tab (admin).
+Phase 3 artifacts (after the triage): `python -m app.forecasting.quantiles`, `python -m app.inventory.safety_stock`.
+(The daily Amazon DuckDB pipeline and its `/pipeline/amazon` endpoint were removed in `eb3e1c3`.) Or run the whole LangGraph cycle from the Operations tab (admin).
 
 ### Preview environment (Emergent)
 

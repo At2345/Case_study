@@ -53,10 +53,12 @@ def test_phase_3_and_pipeline_endpoints_report_missing_artifacts(env):  # noqa: 
     client, _, _ = env
     h = auth(client)
     assert client.get("/api/v1/inventory/safety-stock", headers=h).json()["available"] is False
-    assert client.get("/api/v1/pipeline/amazon", headers=h).json()["meta"] is None
     assert client.get("/api/v1/cycles/runs", headers=h).json()["runs"] == []
     assert client.post("/api/v1/admin/cycles/run", headers=h).status_code == 403
-    assert client.post("/api/v1/admin/cycles/run", headers=auth(client, "root")).status_code == 503
+    # Without MongoDB the API falls back to a local JSON run store, so an admin can start a cycle.
+    started = client.post("/api/v1/admin/cycles/run", headers=auth(client, "root"))
+    assert started.status_code == 200
+    assert started.json()["kind"] == "monthly_cycle" and started.json()["run_id"]
 
 
 def test_autopilot_and_metrics(env):  # noqa: F811
