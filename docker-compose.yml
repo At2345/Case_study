@@ -1,0 +1,27 @@
+# Local services for the Trading Hub.
+#
+#   docker compose up -d db        # PostgreSQL on localhost:5432 (user/password/database: sop)
+#   alembic -c backend/alembic.ini upgrade head
+#
+# The credentials below are for local development only; production sets DATABASE_URL itself.
+services:
+  db:
+    image: postgres:17
+    container_name: sop-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sop
+      POSTGRES_PASSWORD: sop
+      POSTGRES_DB: sop
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sop -d sop"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:

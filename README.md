@@ -4,14 +4,23 @@ See `DEVELOPMENT_PLAN.md` for scope, findings and roadmap.
 
 ## Quickstart
 
-Python 3.12 (3.11 also works) and Node 18+ (Docker is not required).
+Python 3.12 (3.11 also works), Node 18+ and PostgreSQL 17 (Docker is the easy way to get it).
 
 ```powershell
+docker compose up -d db                                  # PostgreSQL on localhost:5432 (sop/sop/sop)
 py -3.12 -m venv .venv; .\.venv\Scripts\Activate.ps1     # or: uv venv -p 3.12 .venv
 pip install -r backend/requirements.txt
-python -m pytest                                         # 388 backend tests
+alembic -c backend/alembic.ini upgrade head              # create or update the tables
+python -m pytest                                         # backend tests (each DB test uses its own schema)
 cd frontend; npm install; npm test; cd ..                # 165 frontend tests
 ```
+
+**Database.** The app is moving from files in `var/` to PostgreSQL (`PERSISTENCE_PLAN.md`). `DATABASE_URL`
+selects the server (default `postgresql+psycopg://sop:sop@localhost:5432/sop`, the compose container); only
+PostgreSQL is supported. Tables are declared in `backend/app/db/schema.py` and created by Alembic migrations in
+`backend/migrations/`; after changing a table, add a migration with
+`alembic -c backend/alembic.ini revision --autogenerate -m "..."` and check it by hand
+(`tests/test_db.py` fails when declarations and migrations disagree).
 
 ### 1. Build the cycle artifacts (writes to `reports/`)
 
