@@ -4,8 +4,7 @@ numpy>=1.24
 scipy>=1.10
 pytest>=8.0
 
-# Target runtime: Python 3.9.13. Added as the corresponding sprints land (see DEVELOPMENT_PLAN.md).
-# Versions below are constrained to what supports Python 3.9.
+# Target runtime: Python 3.12 (3.11 is also tested, for the Emergent preview).
 fastapi>=0.110,<1
 pydantic>=2.6,<3
 uvicorn>=0.29
@@ -14,11 +13,9 @@ PyJWT>=2.8
 pymongo>=4.6
 # redis>=5.0
 # polars>=0.20
-# Preview runtime is Python 3.11: LangGraph 1.x (the <0.5 pin only applies to a 3.9 interpreter)
 langgraph>=0.2
-# reportlab 5.1 requires Python 3.10+; lift the cap with the Phase 1 Python upgrade.
-reportlab>=4.0,<5.1
-# Durable workflow runs (used only when TEMPORAL_ADDRESS is set). 1.18.x still ships Python 3.9 wheels.
+reportlab>=4.0
+# Durable workflow runs (used only when TEMPORAL_ADDRESS is set).
 temporalio>=1.18,<2
 python-dotenv>=1.0
 # Channel credential vault (Fernet encryption, backend/app/channels/vault.py)

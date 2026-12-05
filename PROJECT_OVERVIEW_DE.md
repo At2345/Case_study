@@ -225,7 +225,7 @@ TRIAGE (Value-at-Risk-Scoring)
 | Ebene | Technologie |
 |---|---|
 | **Daten** | Parquet (~33,5 Mio. Zeilen), pandas + pyarrow, DuckDB (30-Mio.-Zeilen-Amazon-Tagestabellen per SQL-Pushdown), Polars |
-| **Backend** | Python 3.9, FastAPI, Pydantic v2, LangGraph (Zyklus-Orchestrierung), scipy (Reconciliation/Optimierung) |
+| **Backend** | Python 3.12, FastAPI, Pydantic v2, LangGraph (Zyklus-Orchestrierung), scipy (Reconciliation/Optimierung) |
 | **Persistenz** | MongoDB 7 (Produktion) mit lokalen JSON/SQLite-Fallbacks; nur-anfügbarer hash-verketteter Override-Ledger; SQLite FTS5 für die Dokumentsuche |
 | **LLM** | Gemini (primär), GLM (Fallback), lokales flan-t5 (offline) über einen Failover-Client; deterministischer Template-Fallback immer |
 | **Auth** | JWT + RBAC (Planer / Admin / Auditor) |

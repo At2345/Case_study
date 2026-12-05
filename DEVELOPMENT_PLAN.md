@@ -101,7 +101,7 @@ Keep the four layers from the brief. Adjustments for what we found:
 | Layer | Choice | Adjustment |
 |---|---|---|
 | Data | Polars + DuckDB over Parquet | Neither is installed locally (pandas 2.3 + pyarrow 21 only). Add to `requirements.txt`. DuckDB handles the 30M-row Amazon daily tables via SQL pushdown. |
-| Analytics core | Python 3.9.13 (decision: stay on the local interpreter), LangGraph 0.2-0.4 | Agents wrap deterministic functions; the graph is the orchestration, not the math. |
+| Analytics core | Python 3.12 (3.11 tested for the preview), LangGraph 1.x | Agents wrap deterministic functions; the graph is the orchestration, not the math. |
 | Persistence | MongoDB 7 + Redis | 9,173 items x 12 months x 5 cutoffs is small. Compound indexes are enough for NF-01. |
 | API | FastAPI + Pydantic v2 | JWT/RBAC from day 1 (NF-02), not Phase 4. |
 | UI | React 18 + Vite + Tailwind | Node 22 is available locally. |
@@ -371,7 +371,7 @@ Frontend: Vitest and React Testing Library for the override form; Playwright for
 
 **Assumption to confirm:** the backtest cutoff is the last observed month (first forecast month = cutoff + 1). The live cutoff is therefore 2026-02-01, not the brief's 2026-03-01 (which is the first forecast month).
 
-**Environment decision:** the project stays on the local Python 3.9.13 (the brief specifies 3.11; this is a deliberate deviation). Consequences: use `from __future__ import annotations`, no `match` statements and no `X | Y` runtime type unions; pin `langgraph>=0.2,<0.5` and `langchain-core<0.4` (later releases require 3.10+); FastAPI and Pydantic v2 run on 3.9 unchanged.
+**Environment decision (updated 2026-12):** the project runs on Python 3.12; CI tests 3.12 and 3.11 (the Emergent preview runtime). It previously stayed on Python 3.9.13, which reached end of life in October 2025 and is no longer offered by current CI runners. The 3.9-era pins (`langgraph<0.5`, `langchain-core<0.4`, `reportlab<5.1`) are gone. Existing code still uses `from __future__ import annotations` and `typing` generics; newer syntax is allowed in new code.
 
 **Still open from the Sprint 1-3 scope:**
 1. Confirm with Danny that `combo_sn_ma12` is an acceptable stand-in for the legacy baseline (D7, D17, Q6).

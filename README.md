@@ -4,11 +4,12 @@ See `DEVELOPMENT_PLAN.md` for scope, findings and roadmap.
 
 ## Quickstart
 
-Python 3.9+ and Node 18+ (Docker is not required).
+Python 3.12 (3.11 also works) and Node 18+ (Docker is not required).
 
 ```powershell
+py -3.12 -m venv .venv; .\.venv\Scripts\Activate.ps1     # or: uv venv -p 3.12 .venv
 pip install -r backend/requirements.txt
-python -m pytest                                         # 387 backend tests
+python -m pytest                                         # 388 backend tests
 cd frontend; npm install; npm test; cd ..                # 165 frontend tests
 ```
 
