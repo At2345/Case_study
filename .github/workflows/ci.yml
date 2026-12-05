@@ -12,13 +12,11 @@ jobs:
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Python 3.9 (the local runtime until the Phase 1 upgrade) is no longer offered by
+    # actions/setup-python on current runners, so the job runs in the official image.
+    container: python:3.9
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.9"
-          cache: pip
-          cache-dependency-path: backend/requirements.txt
       - name: Install dependencies
         # The LLM packages are imported lazily and not needed by the tests; emergentintegrations
         # comes from a private index, transformers/sentencepiece are large.
