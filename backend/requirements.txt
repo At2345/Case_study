@@ -16,7 +16,8 @@ pymongo>=4.6
 # polars>=0.20
 # Preview runtime is Python 3.11: LangGraph 1.x (the <0.5 pin only applies to a 3.9 interpreter)
 langgraph>=0.2
-reportlab>=4.0
+# reportlab 5.1 requires Python 3.10+; lift the cap with the Phase 1 Python upgrade.
+reportlab>=4.0,<5.1
 # Durable workflow runs (used only when TEMPORAL_ADDRESS is set). 1.18.x still ships Python 3.9 wheels.
 temporalio>=1.18,<2
 python-dotenv>=1.0
