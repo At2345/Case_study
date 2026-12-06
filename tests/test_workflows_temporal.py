@@ -4,6 +4,7 @@ Uses Temporal's time-skipping test server (downloaded once by temporalio), so a 
 """
 import asyncio
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
@@ -99,6 +100,10 @@ def test_gate_approval_via_signal(stack):
     svc, h, runner, notes = stack
     state = runner.start("acme", "rescue-de", DEEP, "danny")
     assert state["status"] == "WAITING_APPROVAL" and state["pending"]["node"] == "transfer"
+    # The worker's notify activity can finish a moment after the run reports the wait: allow it a few seconds.
+    deadline = time.monotonic() + 5
+    while not notes.rows and time.monotonic() < deadline:
+        time.sleep(0.05)
     assert [n["kind"] for n in notes.rows] == ["approval"]  # activity notified like the local path
 
     done = runner.approve("acme", state["run_id"], "transfer", True, ADMIN, note="FR has capacity")
