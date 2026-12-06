@@ -16,8 +16,8 @@ QUOTE = {"units": 1000, "unit_landed_cost_eur": 8, "demand_mean_units": 1000, "d
 
 
 @pytest.fixture
-def fleet(tmp_path):
-    users = UserStore(tmp_path / "users.json", iterations=1000)
+def fleet(tmp_path, db_engine):
+    users = UserStore(db_engine, iterations=1000)
     for t in TENANTS:
         users.add_user(f"plan-{t}", "planner", "planner-passphrase", tenant=t)
         users.add_user(f"boss-{t}", "admin", "admin-passphrase!", tenant=t)

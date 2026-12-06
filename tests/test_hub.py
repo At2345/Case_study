@@ -19,8 +19,8 @@ def test_registry_and_paths():
     assert product_for_path("/api/v1/channelsX") is None
 
 
-def test_switches_per_tenant(tmp_path):
-    hub = HubSettings(tmp_path)
+def test_switches_per_tenant(tmp_path, db_engine):
+    hub = HubSettings(db_engine)
     assert len(hub.for_user("acme", "planner")) == len(PRODUCTS) - 1  # all but Admin
     assert [p["id"] for p in hub.for_user("acme", "admin")][-1] == "admin"
     hub.set_enabled("acme", "cover", False)

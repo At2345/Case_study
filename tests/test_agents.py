@@ -159,13 +159,13 @@ def test_failed_approval_is_recorded(setup):
 
 
 # ---------------------------------------------------------------- API
-def test_agent_api(tmp_path):
+def test_agent_api(tmp_path, db_engine):
     from app.api.auth import UserStore
     from app.api.main import create_app
     from app.store.ledger import Ledger
     from tests.test_api import SECRET, make_service
 
-    users = UserStore(tmp_path / "users.json", iterations=1000)
+    users = UserStore(db_engine, iterations=1000)
     users.add_user("danny", "planner", "planner-passphrase")
     users.add_user("ada", "auditor", "auditor-passphrase")
 

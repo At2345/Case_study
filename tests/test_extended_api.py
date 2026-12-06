@@ -77,7 +77,7 @@ def test_briefing_pdf(env):  # noqa: F811
     assert client.get("/api/v1/export/briefing.pdf").status_code == 401
 
 
-def test_assistant_streams_and_keeps_history(tmp_path):
+def test_assistant_streams_and_keeps_history(tmp_path, db_engine):
     from fastapi.testclient import TestClient
 
     from app.api.auth import UserStore
@@ -85,7 +85,7 @@ def test_assistant_streams_and_keeps_history(tmp_path):
     from app.store.ledger import Ledger
     from tests.test_api import SECRET, make_service
 
-    users = UserStore(tmp_path / "users.json", iterations=1000)
+    users = UserStore(db_engine, iterations=1000)
     users.add_user("danny", "planner", "planner-passphrase")
     app = create_app(service=make_service(), ledger=Ledger(tmp_path / "l.db"), users=users, secret=SECRET,
                      store_dir=tmp_path, llm=FakeLlm())

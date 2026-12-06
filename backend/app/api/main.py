@@ -55,7 +55,11 @@ def create_app(
     narrator: Optional[Narrator] = None,
     db: Optional[Any] = None,
     llm: Optional[Any] = None,
+    engine: Optional[Any] = None,
 ) -> FastAPI:
+    # The operational database (PostgreSQL). By default the user store's engine, so a test that builds
+    # its users in its own schema gets an app that reads and writes the same schema.
+    engine = engine if engine is not None else users.engine
     state = {"svc": service}
     failures: Dict[str, List[float]] = {}
     bearer = HTTPBearer(auto_error=False)
@@ -111,7 +115,8 @@ def create_app(
 
     # ------------------------------------------------------------------ auth helpers
     from app.store.api_keys import ApiKeyStore, is_api_key
-    api_keys = ApiKeyStore(store_dir / "api_keys.json")
+    app.state.engine = engine
+    api_keys = ApiKeyStore(engine)
     app.state.api_keys = api_keys
 
     def current_user(request: Request, creds: Optional[HTTPAuthorizationCredentials] = Depends(bearer)) -> Dict[str, str]:
@@ -429,7 +434,7 @@ def create_app(
                                "planning": lambda: state.get("svc")})
     from app.api.hub import register as register_hub
     from app.hub.products import BY_ID, HubSettings, product_for_path
-    app.state.hub_settings = HubSettings(store_dir / "hub")
+    app.state.hub_settings = HubSettings(engine)
     register_hub(app, {"require": require, "all_roles": ALL_ROLES, "hub_settings": app.state.hub_settings})
 
     @app.middleware("http")
@@ -498,7 +503,11 @@ def create_default_app() -> FastAPI:
     if not secret:
         secret = secrets.token_urlsafe(48)
         log.warning("JWT_SECRET not set: using a random secret, tokens will not survive a restart")
-    users = UserStore(settings.store_dir / "users.json")
+    from app.db import make_engine
+    from app.db.migrate import ensure_schema
+    engine = make_engine()
+    ensure_schema(engine)
+    users = UserStore(engine)
     if len(users) == 0:
         log.warning("No users found. Create one with: python -m app.api.users add <name> <planner|admin|auditor>")
 
@@ -531,4 +540,5 @@ def create_default_app() -> FastAPI:
         service=svc, ledger=ledger_impl, users=users, secret=secret,
         store_dir=settings.store_dir, cors_origins=settings.cors_origins, token_minutes=settings.token_minutes,
         reload_fn=loader, narrator=Narrator(client, settings.store_dir / "narratives.db"), db=db, llm=client,
+        engine=engine,
     )

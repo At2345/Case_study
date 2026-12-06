@@ -81,8 +81,8 @@ def make_service(with_actuals=False):
 
 
 @pytest.fixture
-def env(tmp_path):
-    users = UserStore(tmp_path / "users.json", iterations=1000)
+def env(tmp_path, db_engine):
+    users = UserStore(db_engine, iterations=1000)
     users.add_user("danny", "planner", "planner-passphrase")
     users.add_user("root", "admin", "admin-passphrase!")
     users.add_user("ada", "auditor", "auditor-passphrase")

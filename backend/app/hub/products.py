@@ -6,12 +6,16 @@ allows and what it has screens for.
 """
 from __future__ import annotations
 
-import json  # noqa: I001
 import re
-import threading
 from dataclasses import asdict, dataclass
-from pathlib import Path
 from typing import Any, Dict, List, Tuple
+
+from sqlalchemy import delete, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.engine import Engine
+
+from app.db.schema import hub_disabled_products
+from app.db.tenants import ensure_tenant
 
 ALL = ("planner", "admin", "auditor")
 TENANT_RE = re.compile(r"^[A-Za-z0-9_\-]{1,64}$")
@@ -98,20 +102,22 @@ def product_for_path(path: str) -> str | None:
 
 
 class HubSettings:
-    def __init__(self, root: Path) -> None:
-        self.root = Path(root)
-        self._lock = threading.Lock()
+    """Per-tenant product switches: a row in `hub_disabled_products` means the product is off."""
 
-    def _path(self, tenant: str) -> Path:
+    def __init__(self, engine: Engine) -> None:
+        self.engine = engine
+
+    @staticmethod
+    def _check(tenant: str) -> str:
         if not TENANT_RE.match(tenant or ""):
             raise ValueError("invalid tenant id")
-        return self.root / f"{tenant}.json"
+        return tenant
 
     def disabled(self, tenant: str) -> List[str]:
-        path = self._path(tenant)
-        if not path.exists():
-            return []
-        return [p for p in json.loads(path.read_text(encoding="utf-8")).get("disabled", []) if p in BY_ID]
+        t = hub_disabled_products
+        with self.engine.connect() as conn:
+            ids = conn.execute(select(t.c.product_id).where(t.c.tenant_id == self._check(tenant))).scalars().all()
+        return sorted(p for p in ids if p in BY_ID)
 
     def set_enabled(self, tenant: str, product_id: str, enabled: bool) -> List[str]:
         product = BY_ID.get(product_id)
@@ -119,13 +125,15 @@ class HubSettings:
             raise KeyError(f"product {product_id} not found")
         if not enabled and not product.can_disable:
             raise ValueError(f"{product.name} cannot be switched off")
-        with self._lock:
-            current = set(self.disabled(tenant))
-            (current.discard if enabled else current.add)(product_id)
-            path = self._path(tenant)
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps({"disabled": sorted(current)}), encoding="utf-8")
-        return sorted(current)
+        t = hub_disabled_products
+        tenant = self._check(tenant)
+        with self.engine.begin() as conn:
+            if enabled:
+                conn.execute(delete(t).where(t.c.tenant_id == tenant, t.c.product_id == product_id))
+            else:
+                conn.execute(insert(t).values(tenant_id=ensure_tenant(conn, tenant), product_id=product_id)
+                             .on_conflict_do_nothing())
+        return self.disabled(tenant)
 
     def catalogue(self, tenant: str) -> List[Dict[str, Any]]:
         off = set(self.disabled(tenant))

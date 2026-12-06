@@ -15,6 +15,7 @@ from app.api.auth import UserStore
 from app.api.main import create_app
 from app.api.service import DataService
 from app.config import settings
+from app.db.migrate import throwaway_schema
 from app.store.ledger import Ledger
 
 PASSWORD = "smoke-test-passphrase"
@@ -31,11 +32,16 @@ def _latency(client, path, headers, n=60):
 
 
 def main() -> None:
+    with throwaway_schema("smoke") as engine:  # users etc. live in a schema dropped at the end
+        _run(engine)
+
+
+def _run(engine) -> None:
     tmp = Path(tempfile.mkdtemp())
     t0 = time.time()
     svc = DataService.from_reports(settings.reports_dir)
     print(f"service load: {time.time() - t0:.1f}s")
-    users = UserStore(tmp / "users.json", iterations=1000)
+    users = UserStore(engine, iterations=1000)
     users.add_user("danny", "planner", PASSWORD)
     client = TestClient(create_app(svc, Ledger(tmp / "ledger.db"), users, "k" * 48, tmp))
     token = client.post("/api/v1/auth/login", json={"username": "danny", "password": PASSWORD}).json()["access_token"]

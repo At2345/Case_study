@@ -1,4 +1,7 @@
-"""CLI to manage users: python -m app.api.users add <name> <planner|admin|auditor> [tenant]"""
+"""CLI to manage users in the database (DATABASE_URL):
+
+    python -m app.api.users add <name> <planner|admin|auditor> [tenant]
+"""
 from __future__ import annotations
 
 import getpass
@@ -6,7 +9,8 @@ import sys
 
 from app.api.auth import UserStore
 from app.bi.tenancy import DEFAULT_TENANT
-from app.config import settings
+from app.db import make_engine
+from app.db.migrate import ensure_schema
 
 
 def main(argv=None) -> int:
@@ -20,9 +24,13 @@ def main(argv=None) -> int:
     if password != getpass.getpass("Repeat password: "):
         print("passwords differ")
         return 1
-    UserStore(settings.store_dir / "users.json").add_user(username, role, password, tenant)
-    print(f"user '{username}' ({role}) in tenant '{tenant}' saved to "
-          f"{settings.store_dir / 'users.json'}")
+    engine = make_engine()
+    try:
+        ensure_schema(engine)
+        UserStore(engine).add_user(username, role, password, tenant)
+    finally:
+        engine.dispose()
+    print(f"user '{username}' ({role}) in tenant '{tenant}' saved to the database")
     return 0
 
 

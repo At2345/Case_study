@@ -2,6 +2,7 @@ import time
 
 import jwt
 import pytest
+from sqlalchemy import text
 
 from app.api.auth import (
     TokenError,
@@ -23,28 +24,48 @@ def test_password_hash_roundtrip_and_salting():
     assert not verify_password("s3cret-pass", "garbage")
 
 
-def test_user_store_persists_and_authenticates(tmp_path):
-    store = UserStore(tmp_path / "users.json", iterations=1000)
+def test_user_store_persists_and_authenticates(db_engine):
+    store = UserStore(db_engine, iterations=1000)
     store.add_user("danny", "planner", "a-long-passphrase")
-    again = UserStore(tmp_path / "users.json", iterations=1000)
+    again = UserStore(db_engine, iterations=1000)
     assert again.authenticate("danny", "a-long-passphrase")["role"] == "planner"
     assert again.authenticate("danny", "a-long-passphrase")["tenant"] == "default"
     assert again.authenticate("danny", "nope") is None
     assert again.authenticate("ghost", "a-long-passphrase") is None
-    assert "a-long-passphrase" not in (tmp_path / "users.json").read_text()
+    assert len(again) == 1
+    with db_engine.connect() as conn:
+        stored = conn.execute(text("SELECT password_hash FROM users WHERE username = 'danny'")).scalar_one()
+    assert "a-long-passphrase" not in stored and stored.startswith("pbkdf2_sha256$1000$")
 
 
-def test_user_store_records_the_tenant(tmp_path):
-    store = UserStore(tmp_path / "users.json", iterations=1000)
+def test_adding_an_existing_user_replaces_role_tenant_and_password(db_engine):
+    store = UserStore(db_engine, iterations=1000)
+    store.add_user("danny", "planner", "a-long-passphrase")
+    store.add_user("danny", "admin", "another-passphrase", "acme")
+    assert store.authenticate("danny", "a-long-passphrase") is None
+    assert store.authenticate("danny", "another-passphrase") == {"username": "danny", "role": "admin", "tenant": "acme"}
+    assert len(store) == 1
+
+
+def test_imported_hash_keeps_the_old_password_and_never_overwrites(db_engine):
+    store = UserStore(db_engine, iterations=1000)
+    assert store.import_hashed("legacy", "auditor", hash_password("legacy-passphrase", 1000), "acme") is True
+    assert store.authenticate("legacy", "legacy-passphrase")["tenant"] == "acme"
+    assert store.import_hashed("legacy", "admin", hash_password("other-passphrase", 1000)) is False
+    assert store.authenticate("legacy", "legacy-passphrase")["role"] == "auditor"
+
+
+def test_user_store_records_the_tenant(db_engine):
+    store = UserStore(db_engine, iterations=1000)
     store.add_user("danny", "planner", "a-long-passphrase", "acme")
-    assert UserStore(tmp_path / "users.json", iterations=1000).authenticate(
+    assert UserStore(db_engine, iterations=1000).authenticate(
         "danny", "a-long-passphrase")["tenant"] == "acme"
     with pytest.raises(ValueError):
         store.add_user("x", "planner", "a-long-passphrase", "Not A Tenant")
 
 
-def test_user_store_rejects_bad_role_and_short_password(tmp_path):
-    store = UserStore(tmp_path / "users.json", iterations=1000)
+def test_user_store_rejects_bad_role_and_short_password(db_engine):
+    store = UserStore(db_engine, iterations=1000)
     with pytest.raises(ValueError):
         store.add_user("x", "superuser", "a-long-passphrase")
     with pytest.raises(ValueError):

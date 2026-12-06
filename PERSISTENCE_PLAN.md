@@ -89,9 +89,9 @@ re-verifies both hash chains and prints a count per table next to the source cou
 
 | Step | Content | Done when |
 |---|---|---|
-| 1. Foundation | `app/db/` (engine, session, `DATABASE_URL`), Alembic, `docker-compose.yml` with Postgres, CI job with a Postgres service | Empty migration runs on SQLite and Postgres in CI |
-| 2. Core | tenants, users, API keys, product switches | Login and keys work from the database |
-| 3. Commerce and channels | `commerce_docs`, `stock_moves`, channel tables; demo company runs on Postgres | All commerce/channel tests green on both databases |
+| 1. Foundation ✓ | `app/db/` (engine, `DATABASE_URL`), Alembic, `docker-compose.yml` with Postgres, CI job with a Postgres service | Empty migration runs on Postgres in CI |
+| 2. Core ✓ | tenants, users, API keys, product switches (migration 0002); start-up schema check; `python -m app.db.import_var` for these stores | Login and keys work from the database |
+| 3. Commerce and channels | `commerce_docs`, `stock_moves`, channel tables; demo company runs on Postgres | All commerce/channel tests green on Postgres |
 | 4. Ledgers | S&OP and workflow ledgers with triggers and grants | `audit/verify` passes; tests prove updates and deletes are refused |
 | 5. Operations, workflows, cover | Remaining JSON stores; scheduler uses a database claim | Two API workers run the scheduler without double runs |
 | 6. Cleanup | `import_var`, remove the MongoDB code and JSON stores, Dockerfile for API and frontend, backup notes | A fresh `docker compose up` starts the hub; existing `var/` imports cleanly |

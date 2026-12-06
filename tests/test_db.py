@@ -6,8 +6,20 @@ from alembic.runtime.migration import MigrationContext
 from sqlalchemy import inspect, text
 
 from app.db import database_url, make_engine
-from app.db.migrate import current_revision, downgrade, head_revision, upgrade
+from app.db.migrate import current_revision, downgrade, ensure_schema, head_revision, upgrade
 from app.db.schema import metadata
+
+
+def test_start_up_check_migrates_or_refuses_an_outdated_database(pg_schema):
+    engine = make_engine(schema=pg_schema)
+    try:
+        with pytest.raises(RuntimeError, match="alembic -c backend/alembic.ini upgrade head"):
+            ensure_schema(engine, auto=False)
+        assert current_revision(engine) is None  # refusing does not touch the database
+        assert ensure_schema(engine, auto=True) == head_revision() == current_revision(engine)
+        assert ensure_schema(engine, auto=False) == head_revision()  # up to date: nothing to do
+    finally:
+        engine.dispose()
 
 
 def test_database_url_is_normalised_to_psycopg():

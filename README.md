@@ -22,6 +22,11 @@ PostgreSQL is supported. Tables are declared in `backend/app/db/schema.py` and c
 `alembic -c backend/alembic.ini revision --autogenerate -m "..."` and check it by hand
 (`tests/test_db.py` fails when declarations and migrations disagree).
 
+In the database so far: tenants, users, API keys and product switches. The API migrates the database when it
+starts (under a Postgres lock, so several workers can start together); set `DB_AUTO_MIGRATE=false` to require
+`alembic upgrade head` as a separate deployment step instead. Bring an existing checkout's `var/` files in with
+`python -m app.db.import_var` (reads `var/`, never changes it; safe to run again).
+
 ### 1. Build the cycle artifacts (writes to `reports/`)
 
 ```powershell
@@ -37,15 +42,16 @@ Phase 3 artifacts (after the triage): `python -m app.forecasting.quantiles`, `py
 
 ### Preview environment (Emergent)
 
-`backend/server.py` loads `backend/.env` (MONGO_URL, DB_NAME, EMERGENT_LLM_KEY, JWT_SECRET, CORS_ORIGINS, SEED_* passwords),
-seeds the users `danny` / `admin` / `auditor` and serves the API on :8001; the Vite workbench runs on :3000 (`yarn start`).
+`backend/server.py` loads `backend/.env` (DATABASE_URL, MONGO_URL, DB_NAME, EMERGENT_LLM_KEY, JWT_SECRET, CORS_ORIGINS,
+SEED_* passwords), seeds the users `danny` / `admin` / `auditor` in the database and serves the API on :8001; the
+Vite workbench runs on :3000 (`yarn start`).
 
-### 2. Run the API (FastAPI, SQLite audit ledger in `var/`)
+### 2. Run the API (FastAPI; users in PostgreSQL, audit ledger still in `var/`)
 
 ```powershell
 $env:PYTHONPATH="backend"
 $env:JWT_SECRET="<at least 32 random characters>"   # required for tokens that survive restarts
-python -m app.api.users add danny planner            # prompts for a password (min 10 characters)
+python -m app.api.users add danny planner            # saved in the database; prompts for a password (min 10 characters)
 python -m app.api.users add auditor1 auditor
 python -m uvicorn app.api.main:create_default_app --factory --port 8000
 ```
